@@ -89,6 +89,8 @@ function leaderWinner(): TeamId | null {
   return azul === dorado ? null : azul > dorado ? 'azul' : 'dorado'
 }
 const winner = ref<TeamId | null>(null)
+/** Si falta un teléfono, la computadora juega como ese equipo. */
+const screenTeam = ref<TeamId | null>(null)
 const timer = useTimer(ROUND_SECONDS, onTimeUp)
 
 // --- Control por teléfono: un dispositivo por equipo + facilitador --------
@@ -235,18 +237,18 @@ function handleAdminAction(action: string): void {
   }
 }
 
-/** Toque directo en el tablero grande de la pantalla (sin equipo). */
+/** Toque directo en el tablero: suma al equipo de la computadora, si hay. */
 function onBoardTap(pos: number): void {
   if (puzzle.isLocked(pos)) return
   if (puzzle.selected.value === null || puzzle.selected.value === pos) {
     puzzle.tap(pos)
   } else {
-    doSwap(puzzle.selected.value, pos, 'screen')
+    doSwap(puzzle.selected.value, pos, screenTeam.value ?? 'screen')
   }
 }
 
 function onBoardSwap(a: number, b: number): void {
-  doSwap(a, b, 'screen')
+  doSwap(a, b, screenTeam.value ?? 'screen')
 }
 
 async function togglePhones(): Promise<void> {
@@ -474,13 +476,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       <section class="big-board">
         <div class="team-strip" aria-live="polite">
           <span class="team-chip azul">
-            {{ teamName('azul') }} · ✓ {{ teamCorrect.azul }}
+            {{ teamName('azul') }}{{ screenTeam === 'azul' ? ' 🖥️' : '' }} · ✓ {{ teamCorrect.azul }}
           </span>
           <span class="board-progress">
             {{ puzzle.correctCount.value }}/{{ puzzle.total.value }} piezas correctas
           </span>
           <span class="team-chip dorado">
-            {{ teamName('dorado') }} · ✓ {{ teamCorrect.dorado }}
+            {{ teamName('dorado') }}{{ screenTeam === 'dorado' ? ' 🖥️' : '' }} · ✓ {{ teamCorrect.dorado }}
           </span>
         </div>
         <PuzzleBoard
@@ -500,6 +502,38 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
       <template v-if="phase === 'playing'">
         <div class="controls">
+          <div class="screen-team" role="group" aria-label="Equipo de la computadora">
+            <span class="screen-team-label">🖥️ Esta computadora juega como:</span>
+            <div class="screen-team-btns">
+              <button
+                type="button"
+                class="btn"
+                :class="{ active: screenTeam === null }"
+                @click="screenTeam = null"
+              >
+                Ninguno
+              </button>
+              <button
+                type="button"
+                class="btn btn-azul"
+                :class="{ active: screenTeam === 'azul' }"
+                @click="screenTeam = 'azul'"
+              >
+                {{ teamName('azul') }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-dorado"
+                :class="{ active: screenTeam === 'dorado' }"
+                @click="screenTeam = 'dorado'"
+              >
+                {{ teamName('dorado') }}
+              </button>
+            </div>
+            <span v-if="screenTeam" class="screen-team-hint">
+              Toca o arrastra las piezas en pantalla: cada ✓ suma para {{ teamName(screenTeam) }}.
+            </span>
+          </div>
           <button type="button" class="btn" @click="handleAdminAction('shuffle')">Mezclar de nuevo</button>
           <button
             type="button"
@@ -683,6 +717,47 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   flex-wrap: wrap;
   gap: 0.6rem;
   justify-content: center;
+}
+
+.screen-team {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.8rem;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.screen-team-label {
+  font-weight: 900;
+}
+
+.screen-team-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.screen-team-btns .btn {
+  flex: 1;
+}
+
+.screen-team-btns .btn.active {
+  border-color: var(--gold-light);
+  background: rgba(245, 179, 1, 0.22);
+  color: var(--gold-light);
+}
+
+.screen-team-btns .btn-azul.active {
+  border-color: #7db4ff;
+  background: rgba(47, 127, 224, 0.35);
+  color: var(--white);
+}
+
+.screen-team-hint {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.92em;
 }
 
 .clues {
