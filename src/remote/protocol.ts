@@ -8,9 +8,11 @@ import type { GamePhase, RoundAwards, ScoreCategory, Team, TeamId } from '../typ
  * modo control y se conecta directo a la pantalla por un canal Realtime.
  * No hay servidor propio ni cuentas: el código de sala es la llave.
  *
- * Modo carrera: los dos equipos arman la misma escena a la vez, cada uno en
- * su propio tablero, dentro de los 3 minutos. El primero en completar gana
- * la ronda; no hay turnos.
+ * Modo carrera: UN solo rompecabezas grande en la pantalla principal.
+ * Cada teléfono muestra la cuadrícula de números; los dos equipos tocan
+ * números a la vez dentro de los 3 minutos, las piezas correctas quedan
+ * marcadas ✓ en el teléfono y en la pantalla con el color del equipo que
+ * las colocó, y gana quien más piezas correctas coloque. Sin turnos.
  */
 
 export type ControllerRole = TeamId | 'admin'
@@ -28,8 +30,13 @@ export interface RemoteState {
   cols: number
   rows: number
   total: number
-  /** Tablero de cada equipo: posiciones bloqueadas y progreso. */
-  boards: Record<TeamId, { locked: boolean[]; correctCount: number }>
+  /** El único tablero grande: posiciones correctas y quién las colocó. */
+  board: {
+    locked: boolean[]
+    lockedBy: (TeamId | 'screen' | null)[]
+    correctCount: number
+    correctCounts: Record<TeamId, number>
+  }
   /** Equipo que ganó la carrera de esta ronda (null si sigue o hubo empate). */
   winner: TeamId | null
   teams: Team[]

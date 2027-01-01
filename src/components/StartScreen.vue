@@ -22,7 +22,7 @@ const emit = defineEmits<{
     <p class="subtitle">Rompecabezas bíblico · Sociedad de Jóvenes</p>
 
     <ol class="how">
-      <li>🏁 Carrera: cada equipo arma la misma escena en su tablero, a la vez. El primero en completar en 3 minutos gana.</li>
+      <li>🏁 Carrera: un solo rompecabezas grande en pantalla; cada equipo toca los números en su teléfono y gana quien más piezas correctas (✓) coloque en 3 minutos.</li>
       <li>Al completarla, respondan: ¿qué escena es?, ¿quiénes son los personajes?, ¿cuál es el mensaje?</li>
       <li>Escena <strong>100</strong> · Personajes <strong>50</strong> · Mensaje <strong>50</strong>. ¡Gana el equipo con más puntos!</li>
     </ol>

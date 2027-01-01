@@ -14,7 +14,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL, roomChannel } from '../remote/supabase
 /**
  * Control del facilitador (QR admin): corre el juego desde el teléfono sin
  * tocar la computadora del proyector. Ve la respuesta de la escena, el
- * temporizador, el progreso de ambos tableros y asigna los puntos.
+ * temporizador, el progreso del tablero grande y asigna los puntos.
  */
 const props = defineProps<{ params: ControllerParams }>()
 
@@ -125,7 +125,7 @@ onUnmounted(() => {
         </p>
         <p class="progress-line">
           <span v-for="team in state.teams" :key="team.id">
-            {{ team.name }}: {{ state.boards[team.id].correctCount }}/{{ state.total }} piezas ·
+            {{ team.name }}: {{ state.board.correctCounts[team.id] }}/{{ state.total }} piezas ·
             {{ team.score }} pts
           </span>
         </p>

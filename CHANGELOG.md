@@ -4,6 +4,14 @@ Todos los cambios notables de este proyecto se registran aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [1.3.0] - 2027-01-01
+
+- Un solo rompecabezas grande en la pantalla principal (antes dos tableros
+  divididos que no se veían bien). Los teléfonos muestran la cuadrícula de
+  números; cada pieza correcta se marca ✓ en el teléfono y en la pantalla
+  con el color del equipo que la colocó, y gana quien más piezas correctas
+  coloque dentro de los 3 minutos.
+
 ## [1.2.0] — 2027-01-01
 
 ### Cambiado

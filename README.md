@@ -56,7 +56,7 @@ registra en vivo qué dispositivos ya escanearon y están conectados.
 
 La conexión usa un canal Realtime (Supabase broadcast + presence) reutilizando
 el proyecto de la iglesia; no se guardan datos del juego. Si un teléfono
-falla, los tableros también se pueden jugar tocando la pantalla.
+falla, el tablero también se puede jugar tocando la pantalla.
 
 **Atajos de teclado:** `Espacio` = temporizador · `R` = revelar respuesta ·
 `N` = siguiente escena. También incluye botones de pantalla completa y modo

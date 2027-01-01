@@ -65,11 +65,28 @@ const difficulty = computed(
   () => DIFFICULTIES.find((d) => d.id === difficultyId.value) ?? DIFFICULTIES[1]!,
 )
 
-// Modo carrera: cada equipo arma la misma escena en su propio tablero,
-// a la vez, dentro de los 3 minutos. El primero en completar gana la ronda.
-const puzzles: Record<TeamId, ReturnType<typeof usePuzzle>> = {
-  azul: usePuzzle(difficulty.value.cols, difficulty.value.rows),
-  dorado: usePuzzle(difficulty.value.cols, difficulty.value.rows),
+// Modo carrera: UN solo rompecabezas grande en la pantalla. Los teléfonos
+// muestran los números; ambos equipos juegan a la vez dentro de los
+// 3 minutos y gana quien más piezas correctas coloque (marcadas ✓ con el
+// color de su equipo en la pantalla y en su teléfono).
+const puzzle = usePuzzle(difficulty.value.cols, difficulty.value.rows)
+/** Quién colocó cada pieza correcta: un equipo, la pantalla, o nadie aún. */
+const lockedBy = ref<(TeamId | 'screen' | null)[]>([])
+const teamCorrect = computed<Record<TeamId, number>>(() => ({
+  azul: lockedBy.value.filter((by) => by === 'azul').length,
+  dorado: lockedBy.value.filter((by) => by === 'dorado').length,
+}))
+
+function resetLockedBy(): void {
+  lockedBy.value = puzzle.pieces.value.map((piece, pos) =>
+    piece === pos ? 'screen' : null,
+  )
+}
+resetLockedBy()
+
+function leaderWinner(): TeamId | null {
+  const { azul, dorado } = teamCorrect.value
+  return azul === dorado ? null : azul > dorado ? 'azul' : 'dorado'
 }
 const winner = ref<TeamId | null>(null)
 const timer = useTimer(ROUND_SECONDS, onTimeUp)
@@ -88,18 +105,14 @@ const remoteState = computed<RemoteState>(() => ({
   phase: phase.value,
   round: roundIndex.value + 1,
   totalRounds: SCENES.length,
-  cols: puzzles.azul.cols.value,
-  rows: puzzles.azul.rows.value,
-  total: puzzles.azul.total.value,
-  boards: {
-    azul: {
-      locked: puzzles.azul.pieces.value.map((piece, pos) => piece === pos),
-      correctCount: puzzles.azul.correctCount.value,
-    },
-    dorado: {
-      locked: puzzles.dorado.pieces.value.map((piece, pos) => piece === pos),
-      correctCount: puzzles.dorado.correctCount.value,
-    },
+  cols: puzzle.cols.value,
+  rows: puzzle.rows.value,
+  total: puzzle.total.value,
+  board: {
+    locked: puzzle.pieces.value.map((piece, pos) => piece === pos),
+    lockedBy: [...lockedBy.value],
+    correctCount: puzzle.correctCount.value,
+    correctCounts: { ...teamCorrect.value },
   },
   winner: winner.value,
   teams: teams.value.map((t) => ({ ...t })),
@@ -119,10 +132,22 @@ const remoteState = computed<RemoteState>(() => ({
 
 watch(remoteState, (state) => remote.broadcast(state), { immediate: true })
 
-function doSwap(a: number, b: number, team: TeamId): boolean {
+function doSwap(a: number, b: number, team: TeamId | 'screen'): boolean {
   if (phase.value !== 'playing') return false
-  if (!puzzles[team].swap(a, b)) return false
-  lastMove.value = `${teamName(team)} movió ${a + 1} ↔ ${b + 1}`
+  if (!puzzle.swap(a, b)) return false
+  // Marca ✓ las piezas que este movimiento dejó correctas, con su equipo.
+  const newly = [a, b].filter(
+    (pos) => puzzle.pieces.value[pos] === pos && lockedBy.value[pos] === null,
+  )
+  if (newly.length > 0) {
+    const next = [...lockedBy.value]
+    newly.forEach((pos) => (next[pos] = team))
+    lockedBy.value = next
+  }
+  const who = team === 'screen' ? 'La pantalla' : teamName(team)
+  lastMove.value =
+    `${who} movió ${a + 1} ↔ ${b + 1}` +
+    (newly.length > 0 ? ` · ✓ ${newly.map((pos) => pos + 1).join(', ')} correcta` : '')
   return true
 }
 
@@ -136,24 +161,21 @@ function finishRound(roundWinner: TeamId | null): void {
     toggleAward(roundWinner, 'escena')
   }
   lastMove.value = roundWinner
-    ? `🏆 ${teamName(roundWinner)} completó primero y gana la escena`
-    : '⏰ Se acabó el tiempo'
+    ? `🏆 ${teamName(roundWinner)} colocó más piezas correctas y gana la escena`
+    : '⏰ Empate en piezas correctas'
 }
 
 function onTimeUp(): void {
   beep()
-  const azul = puzzles.azul.correctCount.value
-  const dorado = puzzles.dorado.correctCount.value
-  finishRound(azul === dorado ? null : azul > dorado ? 'azul' : 'dorado')
+  finishRound(leaderWinner())
 }
 
-/** Botón del líder: completa ambos tableros y gana quien iba adelante. */
+/** Botón del líder: completa el tablero y gana quien más piezas colocó. */
 function completeBoth(): void {
-  const azul = puzzles.azul.correctCount.value
-  const dorado = puzzles.dorado.correctCount.value
-  finishRound(azul === dorado ? null : azul > dorado ? 'azul' : 'dorado')
-  puzzles.azul.solve()
-  puzzles.dorado.solve()
+  const roundWinner = leaderWinner()
+  puzzle.solve()
+  lockedBy.value = lockedBy.value.map((by) => by ?? 'screen')
+  finishRound(roundWinner)
 }
 
 function handleRemoteMessage(message: ControllerMessage): void {
@@ -194,8 +216,8 @@ function handleAdminAction(action: string): void {
       break
     case 'shuffle':
       if (phase.value === 'playing') {
-        puzzles.azul.shuffle()
-        puzzles.dorado.shuffle()
+        puzzle.shuffle()
+        resetLockedBy()
       }
       break
     case 'complete':
@@ -213,19 +235,18 @@ function handleAdminAction(action: string): void {
   }
 }
 
-/** Toque directo en un tablero de la pantalla. */
-function onBoardTap(team: TeamId, pos: number): void {
-  const board = puzzles[team]
-  if (board.isLocked(pos)) return
-  if (board.selected.value === null || board.selected.value === pos) {
-    board.tap(pos)
+/** Toque directo en el tablero grande de la pantalla (sin equipo). */
+function onBoardTap(pos: number): void {
+  if (puzzle.isLocked(pos)) return
+  if (puzzle.selected.value === null || puzzle.selected.value === pos) {
+    puzzle.tap(pos)
   } else {
-    doSwap(board.selected.value, pos, team)
+    doSwap(puzzle.selected.value, pos, 'screen')
   }
 }
 
-function onBoardSwap(team: TeamId, a: number, b: number): void {
-  doSwap(a, b, team)
+function onBoardSwap(a: number, b: number): void {
+  doSwap(a, b, 'screen')
 }
 
 async function togglePhones(): Promise<void> {
@@ -237,12 +258,9 @@ async function togglePhones(): Promise<void> {
   }
 }
 
-// El primero en completar su tablero gana la carrera.
-watch(puzzles.azul.isComplete, (complete) => {
-  if (complete) finishRound('azul')
-})
-watch(puzzles.dorado.isComplete, (complete) => {
-  if (complete) finishRound('dorado')
+// Al completarse el tablero grande, gana quien más piezas correctas puso.
+watch(puzzle.isComplete, (complete) => {
+  if (complete && phase.value === 'playing') finishRound(leaderWinner())
 })
 
 function startGame(): void {
@@ -260,8 +278,8 @@ function beginRound(): void {
   awards.value = emptyAwards()
   cluesShown.value = 0
   peeking.value = false
-  puzzles.azul.setSize(difficulty.value.cols, difficulty.value.rows)
-  puzzles.dorado.setSize(difficulty.value.cols, difficulty.value.rows)
+  puzzle.setSize(difficulty.value.cols, difficulty.value.rows)
+  resetLockedBy()
   timer.reset(ROUND_SECONDS)
   phase.value = 'playing'
 }
@@ -416,28 +434,28 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           @toggle-mute="muted = !muted"
         />
         <p class="progress" aria-live="polite">
-          🏁 Carrera de 3 minutos: el primero en completar gana
+          🏁 Carrera de 3 minutos: gana quien más piezas correctas coloque
         </p>
       </div>
 
       <div
         class="progress-bar"
         role="progressbar"
-        :aria-valuenow="Math.max(puzzles.azul.correctCount.value, puzzles.dorado.correctCount.value)"
-        :aria-valuemax="puzzles.azul.total.value"
+        :aria-valuenow="puzzle.correctCount.value"
+        :aria-valuemax="puzzle.total.value"
         aria-label="Progreso del rompecabezas"
       >
         <div
           class="fill"
-          :style="{ width: `${(Math.max(puzzles.azul.correctCount.value, puzzles.dorado.correctCount.value) / puzzles.azul.total.value) * 100}%` }"
+          :style="{ width: `${(puzzle.correctCount.value / puzzle.total.value) * 100}%` }"
         />
       </div>
 
       <p v-if="phase !== 'playing' && winner" class="turn-banner" aria-live="polite">
-        🏆 <strong :class="winner">{{ teamName(winner) }}</strong> ganó la carrera de esta escena
+        🏆 <strong :class="winner">{{ teamName(winner) }}</strong> ganó la carrera: {{ teamCorrect[winner] }} piezas correctas
       </p>
       <p v-else-if="phase === 'playing'" class="turn-banner" aria-live="polite">
-        🏁 ¡A armar! El primero en completar su tablero gana
+        🏁 ¡A armar! Toquen los números en su teléfono; cada ✓ suma para su equipo
         <span v-if="remote.enabled.value" class="turn-dots">
           <span :class="{ on: remote.connected.value.azul }">● {{ teamName('azul') }}</span>
           <span :class="{ on: remote.connected.value.dorado }">● {{ teamName('dorado') }}</span>
@@ -445,33 +463,32 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         </span>
       </p>
 
-      <div class="race-boards">
-        <section
-          v-for="team in teams"
-          :key="team.id"
-          class="team-board"
-          :class="[team.id, { winner: winner === team.id }]"
-        >
-          <h3>
-            {{ team.name }}
-            <span class="team-progress">
-              {{ puzzles[team.id].correctCount.value }}/{{ puzzles[team.id].total.value }} piezas
-            </span>
-          </h3>
-          <PuzzleBoard
-            :image="scene.image"
-            :pieces="puzzles[team.id].pieces.value"
-            :cols="puzzles[team.id].cols.value"
-            :rows="puzzles[team.id].rows.value"
-            :selected="puzzles[team.id].selected.value"
-            :peeking="peeking"
-            :solved="phase === 'completed' || phase === 'revealed'"
-            :show-numbers="true"
-            @tap="(pos) => onBoardTap(team.id, pos)"
-            @swap="(a, b) => onBoardSwap(team.id, a, b)"
-          />
-        </section>
-      </div>
+      <section class="big-board">
+        <div class="team-strip" aria-live="polite">
+          <span class="team-chip azul">
+            {{ teamName('azul') }} · ✓ {{ teamCorrect.azul }}
+          </span>
+          <span class="board-progress">
+            {{ puzzle.correctCount.value }}/{{ puzzle.total.value }} piezas correctas
+          </span>
+          <span class="team-chip dorado">
+            {{ teamName('dorado') }} · ✓ {{ teamCorrect.dorado }}
+          </span>
+        </div>
+        <PuzzleBoard
+          :image="scene.image"
+          :pieces="puzzle.pieces.value"
+          :cols="puzzle.cols.value"
+          :rows="puzzle.rows.value"
+          :selected="puzzle.selected.value"
+          :peeking="peeking"
+          :solved="phase === 'completed' || phase === 'revealed'"
+          :show-numbers="true"
+          :locked-by="lockedBy"
+          @tap="onBoardTap"
+          @swap="onBoardSwap"
+        />
+      </section>
 
       <template v-if="phase === 'playing'">
         <div class="controls">
@@ -622,39 +639,33 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   color: #7ee2a0;
 }
 
-.race-boards {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.2rem;
-  max-width: 980px;
+.big-board {
+  max-width: 1100px;
   margin-inline: auto;
 }
 
-.team-board h3 {
-  margin: 0 0 0.5rem;
-  text-align: center;
-  font-size: clamp(1.2rem, 3vw, 1.6rem);
+.team-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.6rem;
+  font-size: clamp(1.15rem, 3vw, 1.6rem);
+  font-weight: 900;
 }
 
-.team-board.azul h3 {
+.team-chip.azul {
   color: #7db4ff;
 }
 
-.team-board.dorado h3 {
+.team-chip.dorado {
   color: var(--gold-light);
 }
 
-.team-board .team-progress {
-  display: block;
-  font-family: inherit;
-  font-size: 0.95rem;
+.board-progress {
   color: var(--muted);
-  font-weight: 800;
-}
-
-.team-board.winner :deep(.board) {
-  border-color: var(--gold-light);
-  box-shadow: 0 0 0 4px rgba(245, 179, 1, 0.55), 0 18px 50px rgba(0, 0, 0, 0.45);
+  font-size: 0.72em;
 }
 
 .controls {
@@ -704,77 +715,33 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     margin-bottom: 0.55rem;
   }
 
-  .race-boards {
-    grid-column: 1;
-    grid-row: 2 / span 3;
-    grid-template-columns: 1fr 1fr;
-    max-width: none;
-    align-items: start;
-  }
-
-  .stage :deep(.board) {
-    width: min(100%, calc((100dvh - 300px) * 4 / 3));
-    max-width: none;
-  }
-
-  .round-head {
-    grid-column: 2;
-    grid-row: 1;
-    max-width: none;
-    margin: 0 0 0.6rem;
-    flex-direction: column;
-    align-items: stretch;
-    text-align: center;
-  }
-
-  .progress-bar {
-    grid-column: 2;
-    grid-row: 2;
-    max-width: none;
-    margin-bottom: 0.9rem;
-  }
-
-  .controls,
-  .clues {
-    grid-column: 2;
-    grid-row: 3;
-    max-width: none;
-    margin-top: 0;
-  }
-
-  .race-boards {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.2rem;
-  max-width: 980px;
+  .big-board {
+  max-width: 1100px;
   margin-inline: auto;
 }
 
-.team-board h3 {
-  margin: 0 0 0.5rem;
-  text-align: center;
-  font-size: clamp(1.2rem, 3vw, 1.6rem);
+.team-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.6rem;
+  font-size: clamp(1.15rem, 3vw, 1.6rem);
+  font-weight: 900;
 }
 
-.team-board.azul h3 {
+.team-chip.azul {
   color: #7db4ff;
 }
 
-.team-board.dorado h3 {
+.team-chip.dorado {
   color: var(--gold-light);
 }
 
-.team-board .team-progress {
-  display: block;
-  font-family: inherit;
-  font-size: 0.95rem;
+.board-progress {
   color: var(--muted);
-  font-weight: 800;
-}
-
-.team-board.winner :deep(.board) {
-  border-color: var(--gold-light);
-  box-shadow: 0 0 0 4px rgba(245, 179, 1, 0.55), 0 18px 50px rgba(0, 0, 0, 0.45);
+  font-size: 0.72em;
 }
 
 .controls {

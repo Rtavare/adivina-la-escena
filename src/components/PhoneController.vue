@@ -13,9 +13,11 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL, roomChannel } from '../remote/supabase
 /**
  * Control del teléfono de un equipo (modo carrera).
  *
- * Muestra la cuadrícula de posiciones numeradas de SU tablero, igual que en
- * pantalla. Los dos equipos arman a la vez dentro de los 3 minutos: toca dos
- * números y esas piezas se intercambian. El primero en completar gana.
+ * Muestra la cuadrícula de números del único rompecabezas grande, igual que
+ * en pantalla. Los dos equipos juegan a la vez dentro de los 3 minutos:
+ * toca dos números y esas piezas se intercambian en la pantalla. Cada
+ * pieza correcta se marca ✓ aquí en el teléfono, con el color del equipo
+ * que la colocó; gana quien más piezas correctas coloque.
  */
 const props = defineProps<{ params: ControllerParams & { team: TeamId } }>()
 
@@ -29,9 +31,11 @@ let channel: RealtimeChannel | null = null
 
 const myTeam = computed(() => state.value?.teams.find((t) => t.id === props.params.team))
 const otherTeam = computed(() => state.value?.teams.find((t) => t.id !== props.params.team))
-const myBoard = computed(() => state.value?.boards[props.params.team])
-const otherBoard = computed(() =>
-  state.value ? state.value.boards[props.params.team === 'azul' ? 'dorado' : 'azul'] : null,
+const board = computed(() => state.value?.board)
+const myCorrect = computed(() => state.value?.board.correctCounts[props.params.team] ?? 0)
+const otherCorrect = computed(
+  () =>
+    state.value?.board.correctCounts[props.params.team === 'azul' ? 'dorado' : 'azul'] ?? 0,
 )
 const canPlay = computed(() => status.value === 'connected' && state.value?.phase === 'playing')
 
@@ -44,13 +48,13 @@ const phaseText = computed(() => {
     case 'start':
       return 'Conectado ✓ Espera a que el líder empiece la carrera.'
     case 'playing':
-      return `🏁 ¡Carrera! Toca dos números para intercambiar piezas. Quedan ${state.value.timerDisplay}. El primero en completar gana.`
+      return `🏁 ¡Carrera! Toca dos números para intercambiar piezas en la pantalla grande. Cada ✓ es una pieza correcta de tu equipo. Quedan ${state.value.timerDisplay}.`
     case 'completed':
     case 'revealed':
       return state.value.winner === props.params.team
-        ? '🏆 ¡Tu equipo ganó la carrera! Respondan: ¿qué escena es, quiénes son los personajes y cuál es el mensaje?'
+        ? '🏆 ¡Tu equipo colocó más piezas correctas y ganó la carrera! Respondan: ¿qué escena es, quiénes son los personajes y cuál es el mensaje?'
         : state.value.winner
-          ? `${otherTeam.value?.name ?? 'El otro equipo'} completó primero. ¡A responder y a la próxima escena!`
+          ? `${otherTeam.value?.name ?? 'El otro equipo'} colocó más piezas correctas. ¡A responder y a la próxima escena!`
           : '⏰ Se acabó el tiempo. Respondan en voz alta la escena, los personajes y el mensaje.'
     case 'final':
       return 'Juego terminado. ¡Gracias por jugar!'
@@ -62,8 +66,8 @@ function send(message: ControllerMessage): void {
 }
 
 function tapNumber(pos: number): void {
-  if (!canPlay.value || !myBoard.value) return
-  if (myBoard.value.locked[pos]) return
+  if (!canPlay.value || !board.value) return
+  if (board.value.locked[pos]) return
   notice.value = ''
   if (selected.value === null) {
     selected.value = pos
@@ -127,9 +131,9 @@ onUnmounted(() => {
       <p class="kicker">Adivina la escena · Control del equipo</p>
       <h1>{{ myTeam?.name ?? (params.team === 'azul' ? 'Equipo Azul' : 'Equipo Dorado') }}</h1>
       <p v-if="state" class="meta">
-        Escena {{ state.round }} de {{ state.totalRounds }} · Tu tablero:
-        {{ myBoard?.correctCount }} de {{ state.total }} · Rival:
-        {{ otherBoard?.correctCount }} de {{ state.total }} · ⏱ {{ state.timerDisplay }}
+        Escena {{ state.round }} de {{ state.totalRounds }} · Tus ✓:
+        {{ myCorrect }} · Rival ✓: {{ otherCorrect }} · Tablero:
+        {{ board?.correctCount }} de {{ state.total }} · ⏱ {{ state.timerDisplay }}
       </p>
       <p v-if="state" class="scores">
         <span v-for="team in state.teams" :key="team.id" :class="{ mine: team.id === params.team }">
@@ -156,17 +160,23 @@ onUnmounted(() => {
         class="number"
         :class="{
           selected: selected === pos - 1,
-          locked: myBoard?.locked[pos - 1],
+          locked: board?.locked[pos - 1],
+          'locked-mine': board?.lockedBy[pos - 1] === params.team,
+          'locked-rival':
+            board?.locked[pos - 1] &&
+            board?.lockedBy[pos - 1] !== params.team &&
+            board?.lockedBy[pos - 1] !== 'screen',
         }"
-        :disabled="!canPlay || myBoard?.locked[pos - 1]"
+        :disabled="!canPlay || board?.locked[pos - 1]"
         :aria-label="
-          myBoard?.locked[pos - 1]
+          board?.locked[pos - 1]
             ? `Posición ${pos}, ya está correcta`
             : `Posición ${pos}`
         "
         @click="tapNumber(pos - 1)"
       >
-        {{ myBoard?.locked[pos - 1] ? '✓' : pos }}
+        <span class="num">{{ pos }}</span>
+        <span v-if="board?.locked[pos - 1]" class="tick" aria-hidden="true">✓</span>
       </button>
     </div>
 
@@ -181,7 +191,7 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <footer>Sala {{ params.roomCode }} · Los números coinciden con los de la pantalla</footer>
+    <footer>Sala {{ params.roomCode }} · Los números coinciden con los del rompecabezas grande</footer>
   </main>
 </template>
 
@@ -267,6 +277,7 @@ h1 {
 }
 
 .number {
+  position: relative;
   aspect-ratio: 4 / 3;
   border-radius: 14px;
   border: 3px solid var(--line);
@@ -298,8 +309,34 @@ h1 {
   color: var(--gold-light);
 }
 
+/* Correcta de MI equipo: se marca ✓ en el teléfono apenas se coloca. */
+.controller.azul .number.locked-mine {
+  background: #2f7fe0;
+  border-color: #7db4ff;
+  color: var(--white);
+}
+
+.controller.dorado .number.locked-mine {
+  background: var(--gold);
+  border-color: var(--gold-light);
+  color: var(--ink);
+}
+
+.number.locked-rival {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+}
+
+.number .tick {
+  position: absolute;
+  top: 2px;
+  right: 8px;
+  font-size: 0.62em;
+  font-weight: 900;
+}
+
 .number:disabled {
-  opacity: 0.55;
+  opacity: 0.85;
   cursor: default;
 }
 

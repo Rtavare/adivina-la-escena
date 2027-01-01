@@ -24,6 +24,8 @@ const props = defineProps<{
   solved: boolean
   /** Muestra el número de cada posición (para jugar desde los teléfonos). */
   showNumbers?: boolean
+  /** Equipo que colocó cada pieza correcta: tiñe el ✓ de su color. */
+  lockedBy?: (string | null)[]
 }>()
 
 const emit = defineEmits<{
@@ -117,6 +119,8 @@ function onPointerCancel(): void {
       class="piece"
       :class="{
         locked: isLocked(pos - 1),
+        'locked-azul': isLocked(pos - 1) && lockedBy?.[pos - 1] === 'azul',
+        'locked-dorado': isLocked(pos - 1) && lockedBy?.[pos - 1] === 'dorado',
         selected: selected === pos - 1,
         dragging: dragPos === pos - 1,
       }"
@@ -139,7 +143,12 @@ function onPointerCancel(): void {
       @pointercancel="onPointerCancel"
     >
       <span v-if="showNumbers && !solved" class="pos-number" aria-hidden="true">{{ pos }}</span>
-      <span v-if="isLocked(pos - 1) && !solved" class="check" aria-hidden="true">✓</span>
+      <span
+        v-if="isLocked(pos - 1) && !solved"
+        class="check"
+        :class="lockedBy?.[pos - 1] ?? ''"
+        aria-hidden="true"
+      >✓</span>
     </button>
 
     <!-- Vista previa mientras el líder mantiene presionado "Ver imagen" -->
@@ -212,6 +221,22 @@ function onPointerCancel(): void {
   outline-color: transparent;
 }
 
+.piece.locked-azul {
+  outline-color: #4f9cff;
+  box-shadow: inset 0 0 0 3px #4f9cff;
+}
+
+.piece.locked-dorado {
+  outline-color: var(--gold);
+  box-shadow: inset 0 0 0 3px var(--gold);
+}
+
+.board.solved .piece.locked-azul,
+.board.solved .piece.locked-dorado {
+  outline-color: transparent;
+  box-shadow: none;
+}
+
 .piece.dragging {
   z-index: 5;
   pointer-events: none;
@@ -226,15 +251,15 @@ function onPointerCancel(): void {
   left: 4px;
   display: grid;
   place-items: center;
-  min-width: 2rem;
-  height: 2rem;
+  min-width: 2.4rem;
+  height: 2.4rem;
   padding: 0 0.3rem;
   border-radius: 999px;
   background: rgba(5, 15, 38, 0.88);
   border: 2px solid var(--gold);
   color: var(--gold-light);
   font-weight: 900;
-  font-size: 1.2rem;
+  font-size: 1.45rem;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   pointer-events: none;
 }
@@ -253,6 +278,16 @@ function onPointerCancel(): void {
   font-weight: 900;
   font-size: 0.95rem;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.check.azul {
+  background: #2f7fe0;
+  color: var(--white);
+}
+
+.check.dorado {
+  background: var(--gold);
+  color: var(--ink);
 }
 
 .peek {
