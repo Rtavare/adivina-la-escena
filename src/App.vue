@@ -691,9 +691,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 </style>
 
 <style scoped>
-/* --- Pantalla de 100" (16:9, 1920×1080 en adelante) -----------------------
-   Tablero a la izquierda ocupando casi todo el alto, controles en una
-   columna derecha. Todo cabe sin scroll y se lee desde el fondo del salón. */
+/* --- Pantalla de 100" (16:9, 1920x1080 en adelante) -----------------------
+   UN rompecabezas grande a la izquierda ocupando casi todo el alto,
+   temporizador y controles en una columna derecha. Sin scroll. */
 @media (min-width: 1100px) and (orientation: landscape) {
   .layout {
     padding: 0.9rem 1.4rem 1.1rem;
@@ -712,39 +712,45 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   .turn-banner {
     grid-column: 1;
     grid-row: 1;
+    max-width: none;
     margin-bottom: 0.55rem;
   }
 
   .big-board {
-  max-width: 1100px;
-  margin-inline: auto;
-}
+    grid-column: 1;
+    grid-row: 2 / span 3;
+    width: 100%;
+    max-width: none;
+    margin-inline: 0;
+  }
 
-.team-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  margin-bottom: 0.6rem;
-  font-size: clamp(1.15rem, 3vw, 1.6rem);
-  font-weight: 900;
-}
+  .stage :deep(.board) {
+    width: min(100%, calc((100dvh - 300px) * 4 / 3));
+    max-width: none;
+  }
 
-.team-chip.azul {
-  color: #7db4ff;
-}
+  .round-head {
+    grid-column: 2;
+    grid-row: 1;
+    max-width: none;
+    margin: 0 0 0.6rem;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
 
-.team-chip.dorado {
-  color: var(--gold-light);
-}
+  .progress-bar {
+    grid-column: 2;
+    grid-row: 2;
+    max-width: none;
+    margin-bottom: 0.9rem;
+  }
 
-.board-progress {
-  color: var(--muted);
-  font-size: 0.72em;
-}
-
-.controls {
+  .controls {
+    grid-column: 2;
+    grid-row: 3;
+    max-width: none;
+    margin-top: 0;
     flex-direction: column;
     align-items: stretch;
   }
@@ -754,13 +760,15 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   }
 
   .clues {
+    grid-column: 2;
     grid-row: 4;
+    max-width: none;
     margin-top: 0.9rem;
   }
 
   .stage :deep(.panel) {
     grid-column: 2;
-    grid-row: 3;
+    grid-row: 3 / span 2;
     max-width: none;
     margin-top: 0;
     max-height: calc(100dvh - 330px);
