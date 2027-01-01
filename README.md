@@ -50,6 +50,11 @@ teléfono → pantalla por WebRTC (PeerJS); no hay cuentas ni servidor propio,
 solo se necesita internet. Si un teléfono falla, la pantalla sigue funcionando
 con mouse o toque como siempre.
 
+**Pantalla de 100"**: en pantallas 16:9 de 1920×1080 en adelante la interfaz
+escala sola — tablero a la izquierda ocupando casi todo el alto, controles en
+columna derecha, letra grande para leerse desde el fondo y todo sin scroll.
+El modo **Pantalla grande** añade un paso más de escala.
+
 **Atajos de teclado:** `Espacio` = temporizador · `R` = revelar respuesta ·
 `N` = siguiente escena. También incluye botones de pantalla completa y modo
 **Pantalla grande** para proyectar.

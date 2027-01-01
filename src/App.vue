@@ -50,7 +50,8 @@ const difficultyId = ref<DifficultyId>('normal')
 const cluesShown = ref(0)
 const peeking = ref(false)
 const muted = ref(false)
-const bigScreen = ref(false)
+// En una pantalla de 100" (1920×1080 o más) el modo grande arranca solo.
+const bigScreen = ref(window.innerWidth >= 1600)
 const awards = ref<RoundAwards>(emptyAwards())
 
 const teams = ref<Team[]>([
@@ -305,6 +306,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     />
 
     <template v-else-if="phase !== 'final'">
+     <div class="stage">
       <div class="round-head">
         <GameTimer
           :display="timer.display.value"
@@ -397,6 +399,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         @toggle-award="toggleAward"
         @next="nextRound"
       />
+     </div>
     </template>
 
     <FinalScreen v-else :teams="teams" @restart="restart" />
@@ -524,5 +527,87 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   font-size: clamp(1.05rem, 2.6vw, 1.3rem);
   line-height: 1.6;
   font-weight: 600;
+}
+</style>
+
+<style scoped>
+/* --- Pantalla de 100" (16:9, 1920×1080 en adelante) -----------------------
+   Tablero a la izquierda ocupando casi todo el alto, controles en una
+   columna derecha. Todo cabe sin scroll y se lee desde el fondo del salón. */
+@media (min-width: 1100px) and (orientation: landscape) {
+  .layout {
+    padding: 0.9rem 1.4rem 1.1rem;
+  }
+
+  .stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 24vw, 460px);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    column-gap: 1.4rem;
+    align-items: start;
+    max-width: 2400px;
+    margin-inline: auto;
+  }
+
+  .turn-banner {
+    grid-column: 1;
+    grid-row: 1;
+    margin-bottom: 0.55rem;
+  }
+
+  .stage :deep(.board) {
+    grid-column: 1;
+    grid-row: 2 / span 3;
+    width: min(100%, calc((100dvh - 215px) * 4 / 3));
+    max-width: none;
+  }
+
+  .round-head {
+    grid-column: 2;
+    grid-row: 1;
+    max-width: none;
+    margin: 0 0 0.6rem;
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .progress-bar {
+    grid-column: 2;
+    grid-row: 2;
+    max-width: none;
+    margin-bottom: 0.9rem;
+  }
+
+  .controls,
+  .clues {
+    grid-column: 2;
+    grid-row: 3;
+    max-width: none;
+    margin-top: 0;
+  }
+
+  .controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .controls .btn {
+    width: 100%;
+  }
+
+  .clues {
+    grid-row: 4;
+    margin-top: 0.9rem;
+  }
+
+  .stage :deep(.panel) {
+    grid-column: 2;
+    grid-row: 3;
+    max-width: none;
+    margin-top: 0;
+    max-height: calc(100dvh - 330px);
+    overflow-y: auto;
+  }
 }
 </style>

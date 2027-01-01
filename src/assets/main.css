@@ -21,9 +21,37 @@
   --radius: 18px;
 }
 
-/* Modo "Pantalla grande": sube la base de rem y todo escala junto. */
+/* Pantalla de 100" (1920×1080): la base de rem sube y todo escala junto,
+   para leerse desde el fondo del salón sin acercarse. */
+@media (min-width: 1600px) {
+  :root {
+    font-size: 19px;
+  }
+}
+@media (min-width: 2400px) {
+  :root {
+    font-size: 23px;
+  }
+}
+@media (min-width: 3200px) {
+  :root {
+    font-size: 28px;
+  }
+}
+
+/* Modo "Pantalla grande": un paso más de escala sobre lo anterior. */
 :root.big {
   font-size: 20px;
+}
+@media (min-width: 1600px) {
+  :root.big {
+    font-size: 21px;
+  }
+}
+@media (min-width: 2400px) {
+  :root.big {
+    font-size: 25px;
+  }
 }
 @media (max-width: 640px) {
   :root.big {

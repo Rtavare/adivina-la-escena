@@ -126,4 +126,10 @@ const winner = computed<Team | null>(() => {
   font-weight: 800;
   color: var(--gold-light);
 }
+
+@media (min-width: 1400px) {
+  .final {
+    max-width: 1150px;
+  }
+}
 </style>

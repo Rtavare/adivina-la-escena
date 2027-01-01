@@ -166,4 +166,15 @@ figcaption {
 .qr-code strong {
   color: var(--gold-light);
 }
+
+/* Pantalla de 100": QR grandes para escanear desde las sillas. */
+@media (min-width: 1400px) {
+  .qr-panel {
+    max-width: 1500px;
+  }
+
+  figure img {
+    width: min(100%, 460px);
+  }
+}
 </style>

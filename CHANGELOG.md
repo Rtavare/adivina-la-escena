@@ -15,6 +15,9 @@ y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
   pasar turno y posiciones correctas bloqueadas. Conexión directa WebRTC
   (PeerJS), sin cuentas ni servidor propio.
 - Licencia MIT: otras iglesias pueden reutilizar el juego.
+- Interfaz para pantalla de 100": en 1920×1080+ el tablero ocupa casi todo
+  el alto con los controles en columna derecha, tipografía escalada y sin
+  scroll; los QR se muestran grandes para escanear desde las sillas.
 
 ## [1.0.0] — 2027-01-01
 

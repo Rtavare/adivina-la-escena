@@ -226,15 +226,15 @@ function onPointerCancel(): void {
   left: 4px;
   display: grid;
   place-items: center;
-  min-width: 1.7rem;
-  height: 1.7rem;
+  min-width: 2rem;
+  height: 2rem;
   padding: 0 0.3rem;
   border-radius: 999px;
   background: rgba(5, 15, 38, 0.88);
   border: 2px solid var(--gold);
   color: var(--gold-light);
   font-weight: 900;
-  font-size: 1rem;
+  font-size: 1.2rem;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   pointer-events: none;
 }

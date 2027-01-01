@@ -177,4 +177,10 @@ const emit = defineEmits<{
   background: rgba(245, 179, 1, 0.16);
   color: var(--gold-light);
 }
+
+@media (min-width: 1400px) {
+  .start {
+    max-width: 1150px;
+  }
+}
 </style>
