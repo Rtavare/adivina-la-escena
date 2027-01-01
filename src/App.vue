@@ -282,6 +282,8 @@ function beginRound(): void {
   resetLockedBy()
   timer.reset(ROUND_SECONDS)
   phase.value = 'playing'
+  // La ronda arranca arriba: el temporizador nunca queda bajo el encabezado.
+  requestAnimationFrame(() => window.scrollTo({ top: 0 }))
 }
 
 function nextRound(): void {
@@ -725,7 +727,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   }
 
   .stage :deep(.board) {
-    width: min(100%, calc((100dvh - 300px) * 4 / 3));
+    width: min(100%, calc((100dvh - 345px) * 4 / 3));
     max-width: none;
   }
 
