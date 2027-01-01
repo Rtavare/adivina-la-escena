@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 
 import type { TeamId } from '../types'
@@ -71,13 +71,14 @@ function tapNumber(pos: number): void {
   notice.value = ''
   if (selected.value === null) {
     selected.value = pos
-    navigator.vibrate?.(30)
+    navigator.vibrate?.(60) // vibración corta: número seleccionado
   } else if (selected.value === pos) {
     selected.value = null
+    navigator.vibrate?.(30)
   } else {
     send({ type: 'swap', team: props.params.team, a: selected.value, b: pos })
     selected.value = null
-    navigator.vibrate?.([40, 40, 40])
+    navigator.vibrate?.([50, 40, 50]) // intercambio enviado
   }
 }
 
@@ -118,6 +119,13 @@ async function connect(): Promise<void> {
     status.value = 'error'
   }
 }
+
+// Vibración larga cuando MI equipo coloca una pieza correcta (✓ nuevo).
+watch(myCorrect, (now, before) => {
+  if (before !== undefined && now > before) {
+    navigator.vibrate?.([250, 80, 400])
+  }
+})
 
 onMounted(connect)
 onUnmounted(() => {
