@@ -22,6 +22,8 @@ const props = defineProps<{
   selected: number | null
   peeking: boolean
   solved: boolean
+  /** Muestra el número de cada posición (para jugar desde los teléfonos). */
+  showNumbers?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -136,6 +138,7 @@ function onPointerCancel(): void {
       @pointerup="onPointerUp($event, pos - 1)"
       @pointercancel="onPointerCancel"
     >
+      <span v-if="showNumbers && !solved" class="pos-number" aria-hidden="true">{{ pos }}</span>
       <span v-if="isLocked(pos - 1) && !solved" class="check" aria-hidden="true">✓</span>
     </button>
 
@@ -215,6 +218,25 @@ function onPointerCancel(): void {
   cursor: grabbing;
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
   outline-color: var(--white);
+}
+
+.pos-number {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  display: grid;
+  place-items: center;
+  min-width: 1.7rem;
+  height: 1.7rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: rgba(5, 15, 38, 0.88);
+  border: 2px solid var(--gold);
+  color: var(--gold-light);
+  font-weight: 900;
+  font-size: 1rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
 }
 
 .check {

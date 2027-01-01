@@ -1,0 +1,73 @@
+import type { GamePhase, Team, TeamId } from '../types'
+
+/**
+ * Protocolo entre la pantalla principal (host) y los dos teléfonos.
+ *
+ * Cada teléfono representa un equipo. El QR de cada equipo lleva a esta misma
+ * página con `?control=CODIGO&team=azul|dorado`; al abrirla, la app entra en
+ * modo control y se conecta directo a la pantalla por WebRTC (PeerJS).
+ * No hay servidor propio ni cuentas: el código de sala es la llave.
+ */
+
+export interface ControllerParams {
+  roomCode: string
+  team: TeamId
+}
+
+/** Estado que la pantalla envía a los teléfonos en cada cambio. */
+export interface RemoteState {
+  phase: GamePhase
+  round: number
+  totalRounds: number
+  cols: number
+  rows: number
+  /** Posiciones ya correctas y bloqueadas (no se pueden seleccionar). */
+  locked: boolean[]
+  correctCount: number
+  total: number
+  activeTeam: TeamId
+  teams: Team[]
+  /** Último movimiento, para mostrarlo en el teléfono: "Azul movió 4 ↔ 9". */
+  lastMove: string
+}
+
+/** Mensajes del teléfono a la pantalla. */
+export type ControllerMessage =
+  | { type: 'hello'; team: TeamId }
+  | { type: 'swap'; team: TeamId; a: number; b: number }
+  | { type: 'pass'; team: TeamId }
+
+/** Mensajes de la pantalla al teléfono. */
+export type HostMessage =
+  | { type: 'state'; state: RemoteState }
+  | { type: 'rejected'; reason: string }
+
+const ROOM_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // sin 0/O ni 1/I/L
+
+export function makeRoomCode(length = 6): string {
+  const bytes = new Uint8Array(length)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => ROOM_ALPHABET[b % ROOM_ALPHABET.length]).join('')
+}
+
+/** ID del peer de la pantalla en la red de PeerJS. */
+export function hostPeerId(roomCode: string): string {
+  return `adivina-la-escena-${roomCode.toLowerCase()}-host`
+}
+
+export function controllerUrl(origin: string, pathname: string, roomCode: string, team: TeamId): string {
+  return `${origin}${pathname}?control=${roomCode}&team=${team}`
+}
+
+/** Lee `?control=CODIGO&team=azul|dorado`; null si es la pantalla normal. */
+export function parseControllerParams(search: string): ControllerParams | null {
+  const params = new URLSearchParams(search)
+  const roomCode = params.get('control')?.trim().toUpperCase()
+  const team = params.get('team')
+  if (!roomCode || (team !== 'azul' && team !== 'dorado')) return null
+  return { roomCode, team }
+}
+
+export function otherTeam(team: TeamId): TeamId {
+  return team === 'azul' ? 'dorado' : 'azul'
+}

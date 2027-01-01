@@ -4,10 +4,19 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import AnswerPanel from './components/AnswerPanel.vue'
 import FinalScreen from './components/FinalScreen.vue'
 import GameTimer from './components/GameTimer.vue'
+import PhoneController from './components/PhoneController.vue'
+import PhoneQrPanel from './components/PhoneQrPanel.vue'
 import PuzzleBoard from './components/PuzzleBoard.vue'
 import Scoreboard from './components/Scoreboard.vue'
 import StartScreen from './components/StartScreen.vue'
 import { usePuzzle } from './composables/usePuzzle'
+import { useRemoteHost } from './composables/useRemoteHost'
+import {
+  otherTeam,
+  parseControllerParams,
+  type ControllerMessage,
+  type RemoteState,
+} from './remote/protocol'
 import { useTimer } from './composables/useTimer'
 import { SCENES } from './data/scenes'
 import {
@@ -30,6 +39,10 @@ import {
  */
 
 const ROUND_SECONDS = 180 // 3 minutos por escena
+
+// Si la URL trae ?control=CODIGO&team=azul|dorado, este dispositivo es el
+// teléfono de un equipo, no la pantalla principal.
+const controllerParams = parseControllerParams(window.location.search)
 
 const phase = ref<GamePhase>('start')
 const roundIndex = ref(0)
@@ -54,6 +67,83 @@ const difficulty = computed(
 const puzzle = usePuzzle(difficulty.value.cols, difficulty.value.rows)
 const timer = useTimer(ROUND_SECONDS, beep)
 
+// --- Control por teléfono: un dispositivo por equipo, por turnos -----------
+const activeTeam = ref<TeamId>('azul')
+const showQrPanel = ref(false)
+const lastMove = ref('')
+const remote = useRemoteHost(handleRemoteMessage)
+
+function teamName(id: TeamId): string {
+  return teams.value.find((t) => t.id === id)?.name ?? id
+}
+
+const remoteState = computed<RemoteState>(() => ({
+  phase: phase.value,
+  round: roundIndex.value + 1,
+  totalRounds: SCENES.length,
+  cols: puzzle.cols.value,
+  rows: puzzle.rows.value,
+  locked: puzzle.pieces.value.map((piece, pos) => piece === pos),
+  correctCount: puzzle.correctCount.value,
+  total: puzzle.total.value,
+  activeTeam: activeTeam.value,
+  teams: teams.value.map((t) => ({ ...t })),
+  lastMove: lastMove.value,
+}))
+
+watch(remoteState, (state) => remote.broadcast(state), { immediate: true })
+
+function doSwap(a: number, b: number, team: TeamId): boolean {
+  if (phase.value !== 'playing') return false
+  if (!puzzle.swap(a, b)) return false
+  lastMove.value = `${teamName(team)} movió ${a + 1} ↔ ${b + 1}`
+  if (remote.enabled.value && !puzzle.isComplete.value) {
+    activeTeam.value = otherTeam(team)
+  }
+  return true
+}
+
+function handleRemoteMessage(message: ControllerMessage): void {
+  if (message.type === 'hello') return
+  if (phase.value !== 'playing') {
+    remote.reject(message.team, 'Espera a que empiece la escena.')
+    return
+  }
+  if (message.team !== activeTeam.value) {
+    remote.reject(message.team, `Todavía no es tu turno: juega ${teamName(activeTeam.value)}.`)
+    return
+  }
+  if (message.type === 'pass') {
+    lastMove.value = `${teamName(message.team)} pasó el turno`
+    activeTeam.value = otherTeam(message.team)
+  } else if (!doSwap(message.a, message.b, message.team)) {
+    remote.reject(message.team, 'Ese movimiento no se puede: una de las piezas ya está en su lugar.')
+  }
+}
+
+/** Toque en la pantalla: cuenta como movimiento del equipo en turno. */
+function onBoardTap(pos: number): void {
+  if (puzzle.isLocked(pos)) return
+  if (puzzle.selected.value === null || puzzle.selected.value === pos) {
+    puzzle.tap(pos)
+  } else {
+    doSwap(puzzle.selected.value, pos, activeTeam.value)
+  }
+}
+
+function onBoardSwap(a: number, b: number): void {
+  doSwap(a, b, activeTeam.value)
+}
+
+async function togglePhones(): Promise<void> {
+  if (!remote.enabled.value) {
+    await remote.start()
+    showQrPanel.value = true
+  } else {
+    showQrPanel.value = !showQrPanel.value
+  }
+}
+
 // Al completarse el rompecabezas (armándolo o con "Completar"), se pasa a
 // la fase de preguntas y el temporizador se detiene.
 watch(puzzle.isComplete, (complete) => {
@@ -73,6 +163,9 @@ function startGame(): void {
 }
 
 function beginRound(): void {
+  // El primer turno alterna por ronda para que sea justo.
+  activeTeam.value = roundIndex.value % 2 === 0 ? 'azul' : 'dorado'
+  lastMove.value = ''
   awards.value = emptyAwards()
   cluesShown.value = 0
   peeking.value = false
@@ -159,6 +252,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
+  <PhoneController v-if="controllerParams" :params="controllerParams" />
+
+  <template v-else>
   <header class="topbar">
     <Scoreboard
       v-if="phase !== 'start'"
@@ -169,6 +265,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     <span v-else class="brand">Adivina la escena</span>
 
     <div class="top-actions">
+      <button type="button" class="btn btn-ghost" @click="togglePhones">
+        📱 Teléfonos{{ remote.enabled.value ? `: ${remote.roomCode.value}` : '' }}
+      </button>
       <button type="button" class="btn btn-ghost" @click="bigScreen = !bigScreen">
         Pantalla grande: {{ bigScreen ? 'sí' : 'no' }}
       </button>
@@ -188,6 +287,15 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   </header>
 
   <main class="layout">
+    <PhoneQrPanel
+      v-if="remote.enabled.value && showQrPanel"
+      :room-code="remote.roomCode.value"
+      :connected="remote.connected.value"
+      :teams="teams"
+      :error="remote.error.value"
+      @close="showQrPanel = false"
+    />
+
     <StartScreen
       v-if="phase === 'start'"
       v-model:azul-name="teams[0]!.name"
@@ -225,6 +333,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         />
       </div>
 
+      <p v-if="remote.enabled.value && phase === 'playing'" class="turn-banner" aria-live="polite">
+        Turno de <strong :class="activeTeam">{{ teamName(activeTeam) }}</strong>
+        <span class="turn-dots">
+          <span :class="{ on: remote.connected.value.azul }">● {{ teamName('azul') }}</span>
+          <span :class="{ on: remote.connected.value.dorado }">● {{ teamName('dorado') }}</span>
+        </span>
+        <button type="button" class="btn btn-ghost" @click="activeTeam = otherTeam(activeTeam)">
+          Pasar turno
+        </button>
+      </p>
+
       <PuzzleBoard
         :image="scene.image"
         :pieces="puzzle.pieces.value"
@@ -233,8 +352,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         :selected="puzzle.selected.value"
         :peeking="peeking"
         :solved="phase === 'completed' || phase === 'revealed'"
-        @tap="puzzle.tap"
-        @swap="puzzle.swap"
+        :show-numbers="remote.enabled.value"
+        @tap="onBoardTap"
+        @swap="onBoardSwap"
       />
 
       <template v-if="phase === 'playing'">
@@ -281,6 +401,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
     <FinalScreen v-else :teams="teams" @restart="restart" />
   </main>
+  </template>
 </template>
 
 <style scoped>
@@ -351,6 +472,37 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   background: linear-gradient(90deg, var(--gold-dark), var(--gold), var(--gold-light));
   border-radius: 999px;
   transition: width 0.25s ease;
+}
+
+.turn-banner {
+  max-width: 980px;
+  margin: 0 auto 0.8rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1rem;
+  font-size: clamp(1.1rem, 2.8vw, 1.4rem);
+  font-weight: 800;
+}
+
+.turn-banner strong.azul {
+  color: #7db4ff;
+}
+
+.turn-banner strong.dorado {
+  color: var(--gold-light);
+}
+
+.turn-dots {
+  display: inline-flex;
+  gap: 0.9rem;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+.turn-dots .on {
+  color: #7ee2a0;
 }
 
 .controls {

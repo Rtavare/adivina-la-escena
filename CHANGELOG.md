@@ -4,6 +4,18 @@ Todos los cambios notables de este proyecto se registran aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [1.1.0] — 2027-01-01
+
+### Añadido
+
+- Control por teléfono con QR en vivo: un código QR por equipo convierte
+  cada teléfono en el control de su equipo. Las posiciones del rompecabezas
+  llevan números en pantalla y el teléfono muestra la misma cuadrícula
+  numerada; tocar dos números intercambia esas piezas. Turnos alternos,
+  pasar turno y posiciones correctas bloqueadas. Conexión directa WebRTC
+  (PeerJS), sin cuentas ni servidor propio.
+- Licencia MIT: otras iglesias pueden reutilizar el juego.
+
 ## [1.0.0] — 2027-01-01
 
 ### Añadido

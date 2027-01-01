@@ -14,6 +14,19 @@ Cómo correr el juego en la Sociedad de Jóvenes sin que se te acabe el tiempo.
 - Elige la dificultad según el tiempo: **Fácil (9 piezas)** para un programa
   normal; Normal o Difícil solo si el juego es la actividad principal.
 
+## Con teléfonos (recomendado)
+
+1. Toca **📱 Teléfonos** arriba y deja los dos QR en pantalla.
+2. Un representante de cada equipo escanea **su** código. Cuando el panel
+   diga “Teléfono conectado” en ambos, cierra el panel y empieza el juego.
+3. Cada pieza del rompecabezas lleva un número. En su turno, el equipo toca
+   dos números en su teléfono y esas piezas se intercambian en pantalla.
+   El otro teléfono espera su turno automáticamente.
+4. Si un equipo se traba, puede **Pasar turno** desde su teléfono, o tú lo
+   pasas desde la pantalla. El primer turno alterna en cada escena.
+5. ¿Un teléfono no conecta? Revisa que tenga internet y que la pantalla
+   siga abierta; el juego también funciona tocando la pantalla directamente.
+
 ## Cómo correr cada ronda
 
 1. Toca **Empezar** y luego inicia el temporizador (3 minutos).

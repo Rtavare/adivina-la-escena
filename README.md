@@ -37,6 +37,19 @@ puntos por equipo. Al final se anuncia el equipo ganador.
 **Dificultades:** Fácil 3×3 (9 piezas) · Normal 4×3 (12 piezas) ·
 Difícil 4×4 (16 piezas).
 
+### 📱 Un teléfono por equipo (QR en vivo)
+
+Toca **📱 Teléfonos** en la barra superior y la pantalla muestra **dos códigos
+QR**, uno por equipo. Cada equipo escanea el suyo y su teléfono se convierte
+en su control: muestra la cuadrícula de **posiciones numeradas** igual que el
+rompecabezas en pantalla (cada pieza lleva su número). El equipo toca dos
+números y esas piezas se intercambian en la pantalla grande. Los equipos se
+alternan por turnos — el teléfono del equipo que no juega queda en espera — y
+las posiciones ya correctas llegan bloqueadas con ✓. La conexión es directa
+teléfono → pantalla por WebRTC (PeerJS); no hay cuentas ni servidor propio,
+solo se necesita internet. Si un teléfono falla, la pantalla sigue funcionando
+con mouse o toque como siempre.
+
 **Atajos de teclado:** `Espacio` = temporizador · `R` = revelar respuesta ·
 `N` = siguiente escena. También incluye botones de pantalla completa y modo
 **Pantalla grande** para proyectar.
@@ -84,6 +97,7 @@ src/
     usePuzzle.ts           Lógica del rompecabezas (barajar, intercambiar,
                            bloquear piezas correctas, progreso)
     useTimer.ts            Cuenta regresiva de 3 minutos
+    useRemoteHost.ts       Sala WebRTC que escucha a los dos teléfonos
   components/
     StartScreen.vue        Nombres de equipo y dificultad
     PuzzleBoard.vue        Tablero: piezas con background-position,
@@ -92,6 +106,10 @@ src/
     GameTimer.vue          Temporizador visible y controles
     AnswerPanel.vue        Preguntas, respuesta y asignación de puntos
     FinalScreen.vue        Ganador, marcador final y jugar otra vez
+    PhoneQrPanel.vue       Los dos QR, uno por equipo
+    PhoneController.vue    Control del teléfono: cuadrícula numerada
+  remote/
+    protocol.ts            Mensajes pantalla ↔ teléfonos y código de sala
   assets/
     main.css               Tema global (variables, botones, tarjetas)
 tests/
@@ -142,6 +160,11 @@ raíz del dominio y la página publicada carga en blanco.
 [`CHANGELOG.md`](CHANGELOG.md).
 
 ---
+
+## Licencia
+
+[MIT](LICENSE) — otras iglesias y ministerios pueden usar, copiar y adaptar
+el juego libremente, conservando el aviso de copyright.
 
 Hecho por **Ricardo Tavarez** para la Sociedad de Jóvenes Adventistas.
 Parte de una serie de juegos bíblicos en pantalla junto a
