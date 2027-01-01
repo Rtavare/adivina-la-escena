@@ -768,6 +768,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     margin-top: 0.9rem;
   }
 
+  .team-strip {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    font-size: clamp(1rem, 1.6vw, 1.45rem);
+  }
+
   .stage :deep(.panel) {
     grid-column: 2;
     grid-row: 3 / span 2;
