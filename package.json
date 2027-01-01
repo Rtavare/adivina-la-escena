@@ -1,1 +1,44 @@
-{"dependencies":{"vue":"^3.5.44"},"description":"Juego bíblico interactivo para la Sociedad de Jóvenes: arma el rompecabezas de la escena y adivina la historia, los personajes y el mensaje.","devDependencies":{"@types/node":"^24.19.2","@vitejs/plugin-vue":"^6.0.10","@vue/tsconfig":"^0.9.1","typescript":"~6.0.3","vite":"^8.3.4","vitest":"^4.0.0","vue-tsc":"^3.3.13"},"name":"adivina-la-escena","private":true,"scripts":{"build":"vue-tsc -b && vite build","dev":"vite","preview":"vite preview","test":"vitest run"},"type":"module","version":"1.0.0"}
+{
+  "name": "adivina-la-escena",
+  "version": "1.0.0",
+  "description": "Juego bíblico interactivo para la Sociedad de Jóvenes: arma el rompecabezas de la escena y adivina la historia, los personajes y el mensaje.",
+  "private": true,
+  "type": "module",
+  "author": "Ricardo Tavarez",
+  "homepage": "https://rtavare.github.io/adivina-la-escena/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Rtavare/adivina-la-escena.git"
+  },
+  "keywords": [
+    "vue",
+    "typescript",
+    "vite",
+    "juego-biblico",
+    "sociedad-de-jovenes",
+    "rompecabezas",
+    "biblia"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "vue-tsc -b && vite build",
+    "dev": "vite",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "vue-tsc -b"
+  },
+  "dependencies": {
+    "vue": "^3.5.44"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@vitejs/plugin-vue": "^6.0.10",
+    "@vue/tsconfig": "^0.9.1",
+    "typescript": "~6.0.3",
+    "vite": "^8.3.4",
+    "vitest": "^4.0.0",
+    "vue-tsc": "^3.3.13"
+  }
+}

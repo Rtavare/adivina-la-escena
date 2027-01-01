@@ -1,32 +1,49 @@
 # Adivina la escena — Rompecabezas bíblico
 
-Juego bíblico interactivo en español para la **Sociedad de Jóvenes**, pensado
-para correr en pantalla grande (proyector o TV) y también en el teléfono.
+[![Vue 3](https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white)](https://vuejs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-estricto-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Vite](https://img.shields.io/badge/Vite-build-646cff?logo=vite&logoColor=white)](https://vitejs.dev/)
+[![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-en%20vivo-222222?logo=githubpages&logoColor=white)](https://rtavare.github.io/adivina-la-escena/)
 
-**Jugar en línea:** https://rtavare.github.io/adivina-la-escena/
+Juego bíblico interactivo en español para la **Sociedad de Jóvenes Adventistas**,
+pensado para correr en pantalla grande (proyector o TV) y también en el teléfono.
+Cada ronda es una ilustración de una escena bíblica cortada en piezas de
+rompecabezas: los jóvenes la arman en pantalla y luego adivinan la historia,
+los personajes y el mensaje.
+
+**▶ Jugar en línea: https://rtavare.github.io/adivina-la-escena/**
 
 ## Cómo se juega
 
 Dos equipos (Equipo Azul y Equipo Dorado, nombres editables) compiten en
-6 rondas. En cada ronda aparece una ilustración de una escena bíblica cortada
-en piezas de rompecabezas mezcladas. Los jóvenes arman la escena arrastrando
-las piezas o tocando dos piezas para intercambiarlas; las piezas correctas se
-bloquean con un borde dorado.
+6 rondas. En cada ronda las piezas aparecen mezcladas; se arman arrastrando
+con el mouse o el dedo, o tocando dos piezas para intercambiarlas. Las piezas
+que caen en su lugar correcto se bloquean con un borde dorado y una marca ✓.
 
-Al completar la escena, los equipos responden:
+Al completar la escena, los equipos responden en voz alta:
 
-- **¿Qué escena es?** — 100 puntos
-- **¿Quiénes son los personajes?** — 50 puntos
-- **¿Cuál es el mensaje?** — 50 puntos
+| Pregunta | Puntos |
+| --- | ---: |
+| ¿Qué escena es? | 100 |
+| ¿Quiénes son los personajes? | 50 |
+| ¿Cuál es el mensaje? | 50 |
 
-El líder controla el juego: temporizador de 3 minutos por escena, pistas de
-texto una por una, vista previa de la imagen, revelar la respuesta con su
-referencia bíblica y asignar o quitar puntos por equipo. Al final se anuncia
-el equipo ganador.
+El líder controla el juego desde la misma pantalla: temporizador de 3 minutos
+por escena, pistas de texto una por una, vista previa de la imagen completa
+(mantener presionado), botón para completar el rompecabezas si se acaba el
+tiempo, revelar la respuesta con su referencia bíblica y asignar o quitar
+puntos por equipo. Al final se anuncia el equipo ganador.
 
-Dificultades: **Fácil 3×3 · Normal 4×3 · Difícil 4×4**.
-Atajos de teclado: **Espacio** = temporizador, **R** = revelar respuesta,
-**N** = siguiente escena.
+**Dificultades:** Fácil 3×3 (9 piezas) · Normal 4×3 (12 piezas) ·
+Difícil 4×4 (16 piezas).
+
+**Atajos de teclado:** `Espacio` = temporizador · `R` = revelar respuesta ·
+`N` = siguiente escena. También incluye botones de pantalla completa y modo
+**Pantalla grande** para proyectar.
+
+> **Consejo para el líder:** en un programa de jóvenes de una hora, juega
+> 3 escenas en Fácil en vez de apurar las 6. La guía completa está en
+> [`docs/guia-del-lider.md`](docs/guia-del-lider.md).
 
 ## Las 6 escenas
 
@@ -39,14 +56,15 @@ Atajos de teclado: **Espacio** = temporizador, **R** = revelar respuesta,
 
 ## Correr el proyecto localmente
 
-Requiere Node.js 20+ y npm.
+Requiere Node.js 20+ (ver `.nvmrc`) y npm.
 
 ```bash
-npm install     # instala dependencias
-npm run dev     # servidor de desarrollo (Vite)
-npm test        # pruebas unitarias (Vitest)
-npm run build   # chequeo de tipos (vue-tsc) + build de producción en dist/
-npm run preview # sirve el build localmente
+npm install       # instala dependencias
+npm run dev       # servidor de desarrollo (Vite)
+npm test          # pruebas unitarias (Vitest)
+npm run typecheck # chequeo de tipos (vue-tsc, modo estricto)
+npm run build     # chequeo de tipos + build de producción en dist/
+npm run preview   # sirve el build localmente
 ```
 
 ## Arquitectura (para explorar y aprender)
@@ -60,7 +78,8 @@ src/
                            (inicio → jugando → completada → revelada → final)
   types.ts                 Tipos compartidos (Scene, Team, Difficulty…)
   data/
-    scenes.ts              Las 6 escenas: imagen, respuesta y pistas
+    scenes.ts              Las 6 escenas: respuesta, referencia y pistas
+    sceneImages.ts         Ilustraciones incrustadas como data URI (ver nota)
   composables/
     usePuzzle.ts           Lógica del rompecabezas (barajar, intercambiar,
                            bloquear piezas correctas, progreso)
@@ -75,9 +94,10 @@ src/
     FinalScreen.vue        Ganador, marcador final y jugar otra vez
   assets/
     main.css               Tema global (variables, botones, tarjetas)
-    scenes/                Ilustraciones de las 6 escenas (.webp)
 tests/
   usePuzzle.test.ts        Pruebas de la lógica del rompecabezas
+docs/
+  guia-del-lider.md        Cómo correr el juego en la Sociedad de Jóvenes
 ```
 
 La idea clave: **la lógica vive en los composables y los componentes solo
@@ -85,21 +105,44 @@ dibujan**. `usePuzzle` no sabe nada de HTML, por eso se puede probar con
 Vitest sin navegador; `PuzzleBoard` no sabe las reglas, solo emite eventos
 (`tap`, `swap`) que `App.vue` conecta con el composable.
 
-Para añadir una escena nueva: guarda la ilustración (sin texto) en
-`src/assets/scenes/`, impórtala en `src/data/scenes.ts` y añade un objeto a
-la lista `SCENES`. El juego se adapta solo.
+### Nota sobre las imágenes
+
+Las ilustraciones viven incrustadas como data URI en
+`src/data/sceneImages.ts` (WebP 1024×768 en base64) en vez de archivos
+`.webp` importados. La razón: este repo se sube con una herramienta que solo
+acepta archivos de texto, así que incrustarlas permite publicar el proyecto
+completo sin pasos manuales. El archivo lo explica en su encabezado, junto
+con cómo regenerarlo.
+
+Para añadir una escena nueva: genera la ilustración (sin texto), añádela a
+`sceneImages.ts`, impórtala en `scenes.ts` y agrega un objeto a la lista
+`SCENES`. El juego se adapta solo al número de escenas.
 
 ## Publicar en GitHub Pages
 
-El repo incluye `.github/workflows/deploy.yml`: cada push a `main` corre las
-pruebas, compila con Vite y publica `dist/` usando las acciones oficiales de
-GitHub Pages. Solo hay que activar una vez en GitHub:
-**Settings → Pages → Source: GitHub Actions**.
+El sitio en vivo se sirve desde la rama **`gh-pages`** (el build de
+producción en la raíz de esa rama), configurado en
+**Settings → Pages → Deploy from a branch → `gh-pages` / (root)**.
+
+Para actualizar el sitio después de un cambio:
+
+```bash
+npm test && npm run build   # genera dist/
+# luego se publica el contenido de dist/ en la rama gh-pages
+```
 
 Nota importante: `vite.config.ts` define `base: '/adivina-la-escena/'`, la
 ruta del repo en Pages. Sin ese `base`, los archivos del build apuntan a la
 raíz del dominio y la página publicada carga en blanco.
 
+## Contribuir
+
+¿Una escena nueva, una corrección o una idea? Lee
+[`CONTRIBUTING.md`](CONTRIBUTING.md). Los cambios se registran en
+[`CHANGELOG.md`](CHANGELOG.md).
+
 ---
 
 Hecho por **Ricardo Tavarez** para la Sociedad de Jóvenes Adventistas.
+Parte de una serie de juegos bíblicos en pantalla junto a
+[BLM — Biblical Leadership Match](https://github.com/Rtavare/BLM).

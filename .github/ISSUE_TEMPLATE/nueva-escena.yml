@@ -1,0 +1,31 @@
+name: Nueva escena
+description: Proponer una escena bíblica nueva para el rompecabezas
+title: "Escena: "
+labels: [escena]
+body:
+  - type: input
+    id: escena
+    attributes:
+      label: Escena propuesta
+      placeholder: "Ej.: José interpreta los sueños del faraón"
+    validations:
+      required: true
+  - type: input
+    id: referencia
+    attributes:
+      label: Referencia bíblica
+      placeholder: "Ej.: Génesis 41:14-36"
+    validations:
+      required: true
+  - type: textarea
+    id: por-que
+    attributes:
+      label: ¿Por qué funciona como rompecabezas?
+      description: Qué se vería en la ilustración y qué la hace reconocible pieza por pieza.
+    validations:
+      required: true
+  - type: textarea
+    id: mensaje
+    attributes:
+      label: Mensaje para los jóvenes
+      placeholder: "Ej.: Dios prepara el camino antes de que veamos el problema."
