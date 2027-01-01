@@ -1,121 +1,110 @@
 import { ref } from 'vue'
-import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 
 import type { TeamId } from '../types'
-import type { ControllerRole } from '../remote/protocol'
 import {
   makeRoomCode,
   type ControllerMessage,
+  type ControllerRole,
   type RemoteState,
 } from '../remote/protocol'
-import { SUPABASE_ANON_KEY, SUPABASE_URL, roomChannel } from '../remote/supabaseConfig'
+import { roomSocket } from '../remote/relay'
 
 /**
  * Lado pantalla del control por teléfono.
  *
- * Al activarse crea una sala con código corto y se une a un canal Realtime
- * (Supabase broadcast + presence): la presencia registra qué teléfono de
- * equipo ya escaneó su QR y está conectado, y los movimientos llegan por
- * broadcast. No se guarda nada en base de datos.
+ * Al activarse crea una sala con código aleatorio de 8 caracteres y se
+ * conecta al relay (Cloudflare Worker): la presencia registra qué
+ * teléfono ya escaneó su QR y está conectado, y los movimientos de los
+ * equipos y del facilitador llegan por WebSocket.
  */
 export function useRemoteHost(onMessage: (message: ControllerMessage) => void) {
   const enabled = ref(false)
   const roomCode = ref('')
   const error = ref('')
-  const connected = ref<Record<ControllerRole, boolean>>({ azul: false, dorado: false, admin: false })
+  const connected = ref<Record<ControllerRole, boolean>>({
+    azul: false,
+    dorado: false,
+    admin: false,
+  })
 
-  let client: SupabaseClient | null = null
-  let channel: RealtimeChannel | null = null
+  let socket: WebSocket | null = null
   let latestState: RemoteState | null = null
-  const hostKey = `host-${Math.random().toString(36).slice(2, 10)}`
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 
-  async function start(): Promise<void> {
-    if (enabled.value) return
+  function start(): Promise<void> {
+    if (enabled.value) return Promise.resolve()
     error.value = ''
     roomCode.value = makeRoomCode()
     enabled.value = true
-    try {
-      const { createClient } = await import('@supabase/supabase-js')
-      client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-      channel = client.channel(roomChannel(roomCode.value), {
-        config: { broadcast: { self: false }, presence: { key: hostKey } },
-      })
-
-      channel.on('presence', { event: 'sync' }, () => {
-        const presence = channel!.presenceState<{ role: string; team?: ControllerRole }>()
-        // Si otra pantalla ya usa este código, genera uno nuevo automáticamente.
-        const otherHosts = Object.entries(presence).filter(
-          ([key, entries]) => key !== hostKey && entries.some((e) => e.role === 'host'),
-        )
-        if (otherHosts.length > 0) {
-          void restartWithNewCode()
-          return
-        }
-        const teams: Record<ControllerRole, boolean> = { azul: false, dorado: false, admin: false }
-        for (const entries of Object.values(presence)) {
-          for (const entry of entries) {
-            if (entry.role === 'controller' && entry.team) teams[entry.team] = true
-          }
-        }
-        connected.value = teams
-      })
-
-      channel.on('broadcast', { event: 'controller' }, ({ payload }) => {
-        const message = payload as ControllerMessage
-        if (message.type === 'hello') {
-          if (latestState) void sendState(latestState)
-        } else {
-          onMessage(message)
-        }
-      })
-
-      channel.subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') {
-          await channel!.track({ role: 'host' })
-          if (latestState) void sendState(latestState)
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          error.value = 'No se pudo abrir la sala de teléfonos. Revisa la conexión a internet.'
-        }
-      })
-    } catch {
-      error.value = 'No se pudo cargar el control por teléfono.'
-      enabled.value = false
-    }
+    connect()
+    return Promise.resolve()
   }
 
-  async function restartWithNewCode(): Promise<void> {
-    if (channel) await client?.removeChannel(channel)
-    channel = null
-    enabled.value = false
-    connected.value = { azul: false, dorado: false, admin: false }
-    await start()
+  function connect(): void {
+    socket?.close()
+    const ws = roomSocket(roomCode.value, 'host')
+    socket = ws
+
+    ws.onopen = () => {
+      error.value = ''
+      if (latestState) sendState(latestState)
+    }
+
+    ws.onmessage = (event) => {
+      let message: { type?: string; connected?: Record<ControllerRole, boolean> }
+      try {
+        message = JSON.parse(String(event.data))
+      } catch {
+        return
+      }
+      if (message.type === 'presence' && message.connected) {
+        connected.value = message.connected
+      } else if (message.type === 'room-taken') {
+        // Otra pantalla ya usa este código: genera uno nuevo y reconecta.
+        roomCode.value = makeRoomCode()
+        connected.value = { azul: false, dorado: false, admin: false }
+        connect()
+      } else if (message.type === 'hello') {
+        if (latestState) sendState(latestState)
+      } else if (message.type) {
+        onMessage(message as ControllerMessage)
+      }
+    }
+
+    ws.onclose = (event) => {
+      if (!enabled.value || socket !== ws || event.code === 4001) return
+      error.value = 'Se perdió la conexión de teléfonos. Reconectando…'
+      connected.value = { azul: false, dorado: false, admin: false }
+      reconnectTimer = setTimeout(connect, 2000)
+    }
+    ws.onerror = () => ws.close()
   }
 
   function stop(): void {
-    if (channel) void client?.removeChannel(channel)
-    channel = null
-    client = null
     enabled.value = false
+    if (reconnectTimer) clearTimeout(reconnectTimer)
+    socket?.close()
+    socket = null
     roomCode.value = ''
     connected.value = { azul: false, dorado: false, admin: false }
   }
 
-  async function sendState(state: RemoteState): Promise<void> {
-    await channel?.send({ type: 'broadcast', event: 'state', payload: state })
+  function sendState(state: RemoteState): void {
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: 'state', state }))
+    }
   }
 
-  /** Guarda el estado más reciente y lo empuja a ambos teléfonos. */
+  /** Guarda el estado más reciente y lo empuja a los teléfonos. */
   function broadcast(state: RemoteState): void {
     latestState = state
-    if (enabled.value && channel) void sendState(state)
+    if (enabled.value) sendState(state)
   }
 
   function reject(team: TeamId, reason: string): void {
-    void channel?.send({
-      type: 'broadcast',
-      event: 'rejected',
-      payload: { team, reason },
-    })
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: 'rejected', team, reason }))
+    }
   }
 
   return { enabled, roomCode, error, connected, start, stop, broadcast, reject }

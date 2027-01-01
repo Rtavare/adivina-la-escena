@@ -43,19 +43,22 @@ Toca **📱 Teléfonos** en la barra superior y la pantalla muestra **tres
 códigos QR**: uno por equipo y uno para el **facilitador (admin)**. El panel
 registra en vivo qué dispositivos ya escanearon y están conectados.
 
-- **Equipos (carrera, sin turnos):** cada equipo arma la misma escena en su
-  propio tablero, a la vez, dentro de los 3 minutos. El teléfono muestra la
-  cuadrícula de **posiciones numeradas** de su tablero; tocar dos números
-  intercambia esas piezas en pantalla. El primero en completar gana la
-  escena (100 puntos automáticos); si se acaba el tiempo, gana quien tenga
-  más piezas correctas.
+- **Equipos (carrera, sin turnos):** un solo rompecabezas grande en la
+  pantalla; cada teléfono muestra la cuadrícula de **números** y tocar dos
+  números intercambia esas piezas en el tablero grande. Ambos equipos
+  juegan a la vez dentro de los 3 minutos; cada pieza correcta se marca ✓
+  en el teléfono y en pantalla con el color del equipo que la colocó, y
+  gana quien más piezas correctas coloque (100 puntos automáticos). El
+  teléfono vibra corto al seleccionar un número y largo al acertar
+  (Android; iPhone no permite vibración web).
 - **Facilitador:** su teléfono corre el juego sin tocar la computadora del
   proyector — empezar, iniciar/pausar el tiempo, pistas, mezclar, completar,
   revelar la respuesta, siguiente escena y asignar puntos. También ve la
   respuesta de la escena (solo él).
 
-La conexión usa un canal Realtime (Supabase broadcast + presence) reutilizando
-el proyecto de la iglesia; no se guardan datos del juego. Si un teléfono
+La conexión usa un relay propio en Cloudflare Workers (Durable Object por
+sala, código en [`relay/`](relay/)); cada pantalla genera un código de sala
+aleatorio de 8 caracteres y no se guardan datos del juego. Si un teléfono
 falla, el tablero también se puede jugar tocando la pantalla.
 
 **Atajos de teclado:** `Espacio` = temporizador · `R` = revelar respuesta ·
@@ -105,7 +108,7 @@ src/
     usePuzzle.ts           Lógica del rompecabezas (barajar, intercambiar,
                            bloquear piezas correctas, progreso)
     useTimer.ts            Cuenta regresiva de 3 minutos
-    useRemoteHost.ts       Sala Realtime: presencia y mensajes de los teléfonos
+    useRemoteHost.ts       Sala del relay: presencia y mensajes de los teléfonos
   components/
     StartScreen.vue        Nombres de equipo y dificultad
     PuzzleBoard.vue        Tablero: piezas con background-position,

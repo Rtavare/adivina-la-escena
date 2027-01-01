@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 
 import { SCORE_LABELS, SCORE_POINTS, type ScoreCategory, type TeamId } from '../types'
 import type {
@@ -9,7 +8,7 @@ import type {
   ControllerParams,
   RemoteState,
 } from '../remote/protocol'
-import { SUPABASE_ANON_KEY, SUPABASE_URL, roomChannel } from '../remote/supabaseConfig'
+import { roomSocket } from '../remote/relay'
 
 /**
  * Control del facilitador (QR admin): corre el juego desde el teléfono sin
@@ -21,8 +20,8 @@ const props = defineProps<{ params: ControllerParams }>()
 const status = ref<'connecting' | 'connected' | 'error'>('connecting')
 const state = ref<RemoteState | null>(null)
 
-let client: SupabaseClient | null = null
-let channel: RealtimeChannel | null = null
+let socket: WebSocket | null = null
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 
 const categories: ScoreCategory[] = ['escena', 'personajes', 'mensaje']
 
@@ -44,7 +43,7 @@ const phaseLabel = computed(() => {
 })
 
 function send(message: ControllerMessage): void {
-  void channel?.send({ type: 'broadcast', event: 'controller', payload: message })
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
   navigator.vibrate?.(30)
 }
 
@@ -56,38 +55,45 @@ function award(team: TeamId, category: ScoreCategory): void {
   send({ type: 'award', team, category })
 }
 
-async function connect(): Promise<void> {
+function connect(): void {
   status.value = 'connecting'
-  try {
-    const { createClient } = await import('@supabase/supabase-js')
-    if (channel) await client?.removeChannel(channel)
-    client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-    channel = client.channel(roomChannel(props.params.roomCode), {
-      config: {
-        broadcast: { self: false },
-        presence: { key: `controller-admin-${Math.random().toString(36).slice(2, 8)}` },
-      },
-    })
-    channel.on('broadcast', { event: 'state' }, ({ payload }) => {
-      state.value = payload as RemoteState
-      status.value = 'connected'
-    })
-    channel.subscribe(async (subStatus) => {
-      if (subStatus === 'SUBSCRIBED') {
-        await channel!.track({ role: 'controller', team: 'admin' })
-        send({ type: 'hello', team: 'admin' })
-      } else if (subStatus === 'CHANNEL_ERROR' || subStatus === 'TIMED_OUT') {
-        status.value = 'error'
-      }
-    })
-  } catch {
-    status.value = 'error'
+  socket?.close()
+  const ws = roomSocket(props.params.roomCode, 'admin')
+  socket = ws
+  let opened = false
+
+  ws.onopen = () => {
+    opened = true
+    send({ type: 'hello', team: 'admin' })
   }
+  ws.onmessage = (event) => {
+    let message: { type?: string; state?: RemoteState }
+    try {
+      message = JSON.parse(String(event.data))
+    } catch {
+      return
+    }
+    if (message.type === 'state' && message.state) {
+      state.value = message.state
+      status.value = 'connected'
+    }
+  }
+  ws.onclose = () => {
+    if (socket !== ws) return
+    if (!opened) {
+      status.value = 'error'
+      return
+    }
+    status.value = 'connecting'
+    reconnectTimer = setTimeout(connect, 2000)
+  }
+  ws.onerror = () => ws.close()
 }
 
 onMounted(connect)
 onUnmounted(() => {
-  if (channel) void client?.removeChannel(channel)
+  if (reconnectTimer) clearTimeout(reconnectTimer)
+  socket?.close()
 })
 </script>
 

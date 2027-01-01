@@ -4,6 +4,16 @@ Todos los cambios notables de este proyecto se registran aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [1.4.0] - 2027-01-01
+
+- La conexión de teléfonos pasa a un relay propio en Cloudflare Workers
+  (Durable Object por sala, `relay/`), tras verificar que el canal
+  anterior no conectaba en teléfonos reales. El panel registra en vivo
+  qué dispositivos están conectados; código de sala aleatorio de
+  8 caracteres por pantalla.
+- Vibración en el teléfono del equipo: corta al seleccionar un número,
+  larga al colocar una pieza correcta (Android).
+
 ## [1.3.0] - 2027-01-01
 
 - Un solo rompecabezas grande en la pantalla principal (antes dos tableros

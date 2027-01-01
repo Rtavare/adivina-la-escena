@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 
 import type { TeamId } from '../types'
 import type {
@@ -8,7 +7,7 @@ import type {
   ControllerParams,
   RemoteState,
 } from '../remote/protocol'
-import { SUPABASE_ANON_KEY, SUPABASE_URL, roomChannel } from '../remote/supabaseConfig'
+import { roomSocket } from '../remote/relay'
 
 /**
  * Control del teléfono de un equipo (modo carrera).
@@ -26,8 +25,8 @@ const state = ref<RemoteState | null>(null)
 const selected = ref<number | null>(null)
 const notice = ref('')
 
-let client: SupabaseClient | null = null
-let channel: RealtimeChannel | null = null
+let socket: WebSocket | null = null
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 
 const myTeam = computed(() => state.value?.teams.find((t) => t.id === props.params.team))
 const otherTeam = computed(() => state.value?.teams.find((t) => t.id !== props.params.team))
@@ -62,7 +61,7 @@ const phaseText = computed(() => {
 })
 
 function send(message: ControllerMessage): void {
-  void channel?.send({ type: 'broadcast', event: 'controller', payload: message })
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
 }
 
 function tapNumber(pos: number): void {
@@ -82,42 +81,44 @@ function tapNumber(pos: number): void {
   }
 }
 
-async function connect(): Promise<void> {
+function connect(): void {
   status.value = 'connecting'
   notice.value = ''
-  try {
-    const { createClient } = await import('@supabase/supabase-js')
-    if (channel) await client?.removeChannel(channel)
-    client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-    channel = client.channel(roomChannel(props.params.roomCode), {
-      config: {
-        broadcast: { self: false },
-        presence: { key: `controller-${props.params.team}-${Math.random().toString(36).slice(2, 8)}` },
-      },
-    })
-    channel.on('broadcast', { event: 'state' }, ({ payload }) => {
-      state.value = payload as RemoteState
+  socket?.close()
+  const ws = roomSocket(props.params.roomCode, props.params.team)
+  socket = ws
+  let opened = false
+
+  ws.onopen = () => {
+    opened = true
+    send({ type: 'hello', team: props.params.team })
+  }
+  ws.onmessage = (event) => {
+    let message: { type?: string; state?: RemoteState; team?: TeamId; reason?: string }
+    try {
+      message = JSON.parse(String(event.data))
+    } catch {
+      return
+    }
+    if (message.type === 'state' && message.state) {
+      state.value = message.state
       status.value = 'connected'
       if (state.value.phase !== 'playing') selected.value = null
-    })
-    channel.on('broadcast', { event: 'rejected' }, ({ payload }) => {
-      const rejected = payload as { team: TeamId; reason: string }
-      if (rejected.team === props.params.team) {
-        notice.value = rejected.reason
-        selected.value = null
-      }
-    })
-    channel.subscribe(async (subStatus) => {
-      if (subStatus === 'SUBSCRIBED') {
-        await channel!.track({ role: 'controller', team: props.params.team })
-        send({ type: 'hello', team: props.params.team })
-      } else if (subStatus === 'CHANNEL_ERROR' || subStatus === 'TIMED_OUT') {
-        status.value = 'error'
-      }
-    })
-  } catch {
-    status.value = 'error'
+    } else if (message.type === 'rejected' && message.team === props.params.team) {
+      notice.value = message.reason ?? ''
+      selected.value = null
+    }
   }
+  ws.onclose = () => {
+    if (socket !== ws) return
+    if (!opened) {
+      status.value = 'error'
+      return
+    }
+    status.value = 'connecting'
+    reconnectTimer = setTimeout(connect, 2000)
+  }
+  ws.onerror = () => ws.close()
 }
 
 // Vibración larga cuando MI equipo coloca una pieza correcta (✓ nuevo).
@@ -129,7 +130,8 @@ watch(myCorrect, (now, before) => {
 
 onMounted(connect)
 onUnmounted(() => {
-  if (channel) void client?.removeChannel(channel)
+  if (reconnectTimer) clearTimeout(reconnectTimer)
+  socket?.close()
 })
 </script>
 
