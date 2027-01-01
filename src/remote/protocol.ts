@@ -69,7 +69,11 @@ export type HostMessage =
 
 const ROOM_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // sin 0/O ni 1/I/L
 
-export function makeRoomCode(length = 6): string {
+/**
+ * Código de sala aleatorio (8 caracteres, ~850 mil millones de combinaciones):
+ * si varias iglesias juegan a la vez, cada pantalla tiene su propia sala.
+ */
+export function makeRoomCode(length = 8): string {
   const bytes = new Uint8Array(length)
   crypto.getRandomValues(bytes)
   return Array.from(bytes, (b) => ROOM_ALPHABET[b % ROOM_ALPHABET.length]).join('')

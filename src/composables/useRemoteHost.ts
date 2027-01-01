@@ -27,6 +27,7 @@ export function useRemoteHost(onMessage: (message: ControllerMessage) => void) {
   let client: SupabaseClient | null = null
   let channel: RealtimeChannel | null = null
   let latestState: RemoteState | null = null
+  const hostKey = `host-${Math.random().toString(36).slice(2, 10)}`
 
   async function start(): Promise<void> {
     if (enabled.value) return
@@ -37,11 +38,19 @@ export function useRemoteHost(onMessage: (message: ControllerMessage) => void) {
       const { createClient } = await import('@supabase/supabase-js')
       client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
       channel = client.channel(roomChannel(roomCode.value), {
-        config: { broadcast: { self: false }, presence: { key: 'host' } },
+        config: { broadcast: { self: false }, presence: { key: hostKey } },
       })
 
       channel.on('presence', { event: 'sync' }, () => {
         const presence = channel!.presenceState<{ role: string; team?: ControllerRole }>()
+        // Si otra pantalla ya usa este código, genera uno nuevo automáticamente.
+        const otherHosts = Object.entries(presence).filter(
+          ([key, entries]) => key !== hostKey && entries.some((e) => e.role === 'host'),
+        )
+        if (otherHosts.length > 0) {
+          void restartWithNewCode()
+          return
+        }
         const teams: Record<ControllerRole, boolean> = { azul: false, dorado: false, admin: false }
         for (const entries of Object.values(presence)) {
           for (const entry of entries) {
@@ -72,6 +81,14 @@ export function useRemoteHost(onMessage: (message: ControllerMessage) => void) {
       error.value = 'No se pudo cargar el control por teléfono.'
       enabled.value = false
     }
+  }
+
+  async function restartWithNewCode(): Promise<void> {
+    if (channel) await client?.removeChannel(channel)
+    channel = null
+    enabled.value = false
+    connected.value = { azul: false, dorado: false, admin: false }
+    await start()
   }
 
   function stop(): void {

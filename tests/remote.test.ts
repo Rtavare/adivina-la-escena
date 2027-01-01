@@ -9,9 +9,9 @@ import {
 } from '../src/remote/protocol'
 
 describe('protocolo de control por teléfono', () => {
-  it('genera códigos de sala legibles de 6 caracteres', () => {
+  it('genera códigos de sala legibles de 8 caracteres', () => {
     for (let i = 0; i < 50; i++) {
-      expect(makeRoomCode()).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/)
+      expect(makeRoomCode()).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/)
     }
   })
 
