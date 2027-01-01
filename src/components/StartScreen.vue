@@ -6,6 +6,9 @@ defineProps<{
   azulName: string
   doradoName: string
   difficulty: DifficultyId
+  /** Sala de teléfonos activa y facilitador ya conectado. */
+  phonesOn?: boolean
+  adminConnected?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -13,6 +16,7 @@ const emit = defineEmits<{
   'update:doradoName': [value: string]
   'update:difficulty': [value: DifficultyId]
   start: []
+  togglePhones: []
 }>()
 </script>
 
@@ -20,6 +24,14 @@ const emit = defineEmits<{
   <section class="start card">
     <h1 class="title">Adivina la escena</h1>
     <p class="subtitle">Rompecabezas bíblico · Sociedad de Jóvenes</p>
+
+    <button type="button" class="btn btn-phones" @click="emit('togglePhones')">
+      🎛️📱 QR del facilitador y los equipos{{ phonesOn ? ' — sala abierta' : '' }}
+    </button>
+    <p v-if="adminConnected" class="admin-on">● Facilitador conectado ✓</p>
+    <p v-else class="phones-hint">
+      Primero escanea el QR del facilitador; los nombres de equipo van después.
+    </p>
 
     <ol class="how">
       <li>🏁 Carrera: un solo rompecabezas grande en pantalla; cada equipo toca los números en su teléfono y gana quien más piezas correctas (✓) coloque en 3 minutos.</li>
@@ -92,6 +104,28 @@ const emit = defineEmits<{
   font-size: clamp(1rem, 2.6vw, 1.3rem);
   color: var(--muted);
   font-weight: 600;
+}
+
+.btn-phones {
+  font-size: clamp(1.05rem, 2.6vw, 1.3rem);
+  font-weight: 900;
+  padding: 0.8rem 1.4rem;
+  border: 3px solid var(--gold);
+  color: var(--gold-light);
+  background: rgba(245, 179, 1, 0.14);
+}
+
+.phones-hint {
+  margin: 0.5rem 0 1.2rem;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.admin-on {
+  margin: 0.5rem 0 1.2rem;
+  color: #7ee2a0;
+  font-weight: 900;
+  font-size: 1.1rem;
 }
 
 .how {

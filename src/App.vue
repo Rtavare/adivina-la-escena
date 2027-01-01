@@ -256,6 +256,9 @@ async function togglePhones(): Promise<void> {
   } else {
     showQrPanel.value = !showQrPanel.value
   }
+  if (showQrPanel.value) {
+    requestAnimationFrame(() => window.scrollTo({ top: 0 }))
+  }
 }
 
 // Al completarse el tablero grande, gana quien más piezas correctas puso.
@@ -420,7 +423,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       v-model:azul-name="teams[0]!.name"
       v-model:dorado-name="teams[1]!.name"
       v-model:difficulty="difficultyId"
+      :phones-on="remote.enabled.value"
+      :admin-connected="remote.connected.value.admin"
       @start="startGame"
+      @toggle-phones="togglePhones"
     />
 
     <template v-else-if="phase !== 'final'">
