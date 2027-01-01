@@ -1,17 +1,23 @@
-import type { GamePhase, Team, TeamId } from '../types'
+import type { GamePhase, RoundAwards, ScoreCategory, Team, TeamId } from '../types'
 
 /**
  * Protocolo entre la pantalla principal (host) y los dos teléfonos.
  *
  * Cada teléfono representa un equipo. El QR de cada equipo lleva a esta misma
  * página con `?control=CODIGO&team=azul|dorado`; al abrirla, la app entra en
- * modo control y se conecta directo a la pantalla por WebRTC (PeerJS).
+ * modo control y se conecta directo a la pantalla por un canal Realtime.
  * No hay servidor propio ni cuentas: el código de sala es la llave.
+ *
+ * Modo carrera: los dos equipos arman la misma escena a la vez, cada uno en
+ * su propio tablero, dentro de los 3 minutos. El primero en completar gana
+ * la ronda; no hay turnos.
  */
+
+export type ControllerRole = TeamId | 'admin'
 
 export interface ControllerParams {
   roomCode: string
-  team: TeamId
+  team: ControllerRole
 }
 
 /** Estado que la pantalla envía a los teléfonos en cada cambio. */
@@ -21,21 +27,40 @@ export interface RemoteState {
   totalRounds: number
   cols: number
   rows: number
-  /** Posiciones ya correctas y bloqueadas (no se pueden seleccionar). */
-  locked: boolean[]
-  correctCount: number
   total: number
-  activeTeam: TeamId
+  /** Tablero de cada equipo: posiciones bloqueadas y progreso. */
+  boards: Record<TeamId, { locked: boolean[]; correctCount: number }>
+  /** Equipo que ganó la carrera de esta ronda (null si sigue o hubo empate). */
+  winner: TeamId | null
   teams: Team[]
   /** Último movimiento, para mostrarlo en el teléfono: "Azul movió 4 ↔ 9". */
   lastMove: string
+  timerDisplay: string
+  timerRunning: boolean
+  cluesShown: number
+  totalClues: number
+  awards: RoundAwards
+  /** Solo para el facilitador: la respuesta de la escena actual. */
+  sceneInfo: { title: string; reference: string; characters: string; message: string }
 }
 
 /** Mensajes del teléfono a la pantalla. */
+export type AdminAction =
+  | 'start-game'
+  | 'timer-toggle'
+  | 'timer-reset'
+  | 'hint'
+  | 'shuffle'
+  | 'complete'
+  | 'reveal'
+  | 'next'
+  | 'restart'
+
 export type ControllerMessage =
-  | { type: 'hello'; team: TeamId }
+  | { type: 'hello'; team: ControllerRole }
   | { type: 'swap'; team: TeamId; a: number; b: number }
-  | { type: 'pass'; team: TeamId }
+  | { type: 'admin'; action: AdminAction }
+  | { type: 'award'; team: TeamId; category: ScoreCategory }
 
 /** Mensajes de la pantalla al teléfono. */
 export type HostMessage =
@@ -55,7 +80,7 @@ export function hostPeerId(roomCode: string): string {
   return `adivina-la-escena-${roomCode.toLowerCase()}-host`
 }
 
-export function controllerUrl(origin: string, pathname: string, roomCode: string, team: TeamId): string {
+export function controllerUrl(origin: string, pathname: string, roomCode: string, team: ControllerRole): string {
   return `${origin}${pathname}?control=${roomCode}&team=${team}`
 }
 
@@ -64,7 +89,7 @@ export function parseControllerParams(search: string): ControllerParams | null {
   const params = new URLSearchParams(search)
   const roomCode = params.get('control')?.trim().toUpperCase()
   const team = params.get('team')
-  if (!roomCode || (team !== 'azul' && team !== 'dorado')) return null
+  if (!roomCode || (team !== 'azul' && team !== 'dorado' && team !== 'admin')) return null
   return { roomCode, team }
 }
 

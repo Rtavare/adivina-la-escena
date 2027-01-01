@@ -1,31 +1,31 @@
 import { ref } from 'vue'
-import type { DataConnection, Peer } from 'peerjs'
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 
 import type { TeamId } from '../types'
+import type { ControllerRole } from '../remote/protocol'
 import {
-  hostPeerId,
   makeRoomCode,
   type ControllerMessage,
-  type HostMessage,
   type RemoteState,
 } from '../remote/protocol'
+import { SUPABASE_ANON_KEY, SUPABASE_URL, roomChannel } from '../remote/supabaseConfig'
 
 /**
  * Lado pantalla del control por teléfono.
  *
- * Al activarse crea una sala con código corto y espera dos conexiones
- * WebRTC (una por equipo) usando el broker público de PeerJS solo para
- * presentarse; los movimientos viajan directo teléfono → pantalla.
- * PeerJS se carga dinámicamente para no pesar en la carga inicial del juego.
+ * Al activarse crea una sala con código corto y se une a un canal Realtime
+ * (Supabase broadcast + presence): la presencia registra qué teléfono de
+ * equipo ya escaneó su QR y está conectado, y los movimientos llegan por
+ * broadcast. No se guarda nada en base de datos.
  */
 export function useRemoteHost(onMessage: (message: ControllerMessage) => void) {
   const enabled = ref(false)
   const roomCode = ref('')
   const error = ref('')
-  const connected = ref<Record<TeamId, boolean>>({ azul: false, dorado: false })
+  const connected = ref<Record<ControllerRole, boolean>>({ azul: false, dorado: false, admin: false })
 
-  let peer: Peer | null = null
-  const connections = new Map<TeamId, DataConnection>()
+  let client: SupabaseClient | null = null
+  let channel: RealtimeChannel | null = null
   let latestState: RemoteState | null = null
 
   async function start(): Promise<void> {
@@ -34,35 +34,39 @@ export function useRemoteHost(onMessage: (message: ControllerMessage) => void) {
     roomCode.value = makeRoomCode()
     enabled.value = true
     try {
-      const { Peer } = await import('peerjs')
-      peer = new Peer(hostPeerId(roomCode.value))
-      peer.on('connection', (conn) => {
-        conn.on('data', (raw) => {
-          const message = raw as ControllerMessage
-          if (message.type === 'hello') {
-            const previous = connections.get(message.team)
-            if (previous && previous !== conn) previous.close()
-            connections.set(message.team, conn)
-            connected.value = { ...connected.value, [message.team]: true }
-            if (latestState) send(message.team, { type: 'state', state: latestState })
-          } else {
-            onMessage(message)
-          }
-        })
-        conn.on('close', () => {
-          for (const [team, current] of connections) {
-            if (current === conn) {
-              connections.delete(team)
-              connected.value = { ...connected.value, [team]: false }
-            }
-          }
-        })
+      const { createClient } = await import('@supabase/supabase-js')
+      client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      channel = client.channel(roomChannel(roomCode.value), {
+        config: { broadcast: { self: false }, presence: { key: 'host' } },
       })
-      peer.on('error', (err) => {
-        error.value =
-          err.type === 'unavailable-id'
-            ? 'Ese código de sala ya está en uso. Desactiva y vuelve a activar los teléfonos.'
-            : 'No se pudo abrir la sala de teléfonos. Revisa la conexión a internet.'
+
+      channel.on('presence', { event: 'sync' }, () => {
+        const presence = channel!.presenceState<{ role: string; team?: ControllerRole }>()
+        const teams: Record<ControllerRole, boolean> = { azul: false, dorado: false, admin: false }
+        for (const entries of Object.values(presence)) {
+          for (const entry of entries) {
+            if (entry.role === 'controller' && entry.team) teams[entry.team] = true
+          }
+        }
+        connected.value = teams
+      })
+
+      channel.on('broadcast', { event: 'controller' }, ({ payload }) => {
+        const message = payload as ControllerMessage
+        if (message.type === 'hello') {
+          if (latestState) void sendState(latestState)
+        } else {
+          onMessage(message)
+        }
+      })
+
+      channel.subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          await channel!.track({ role: 'host' })
+          if (latestState) void sendState(latestState)
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          error.value = 'No se pudo abrir la sala de teléfonos. Revisa la conexión a internet.'
+        }
       })
     } catch {
       error.value = 'No se pudo cargar el control por teléfono.'
@@ -71,30 +75,30 @@ export function useRemoteHost(onMessage: (message: ControllerMessage) => void) {
   }
 
   function stop(): void {
-    for (const conn of connections.values()) conn.close()
-    connections.clear()
-    peer?.destroy()
-    peer = null
+    if (channel) void client?.removeChannel(channel)
+    channel = null
+    client = null
     enabled.value = false
     roomCode.value = ''
-    connected.value = { azul: false, dorado: false }
+    connected.value = { azul: false, dorado: false, admin: false }
   }
 
-  function send(team: TeamId, message: HostMessage): void {
-    const conn = connections.get(team)
-    if (conn?.open) conn.send(message)
+  async function sendState(state: RemoteState): Promise<void> {
+    await channel?.send({ type: 'broadcast', event: 'state', payload: state })
   }
 
   /** Guarda el estado más reciente y lo empuja a ambos teléfonos. */
   function broadcast(state: RemoteState): void {
     latestState = state
-    if (!enabled.value) return
-    send('azul', { type: 'state', state })
-    send('dorado', { type: 'state', state })
+    if (enabled.value && channel) void sendState(state)
   }
 
   function reject(team: TeamId, reason: string): void {
-    send(team, { type: 'rejected', reason })
+    void channel?.send({
+      type: 'broadcast',
+      event: 'rejected',
+      payload: { team, reason },
+    })
   }
 
   return { enabled, roomCode, error, connected, start, stop, broadcast, reject }

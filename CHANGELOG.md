@@ -4,6 +4,24 @@ Todos los cambios notables de este proyecto se registran aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [1.2.0] — 2027-01-01
+
+### Cambiado
+
+- Modo carrera: los dos equipos arman la misma escena a la vez, cada uno en
+  su propio tablero numerado, dentro de los 3 minutos. Sin turnos: el
+  primero en completar gana la escena; al acabarse el tiempo gana quien
+  tenga más piezas correctas.
+- La conexión de teléfonos pasa a un canal Realtime (Supabase broadcast +
+  presence) tras verificar que WebRTC no conectaba de forma confiable; el
+  panel QR registra en vivo qué dispositivos están conectados.
+
+### Añadido
+
+- QR de facilitador (admin): un tercer código para correr el juego desde el
+  teléfono — empezar, tiempo, pistas, mezclar, completar, revelar, siguiente
+  escena y puntos — viendo la respuesta solo el facilitador.
+
 ## [1.1.0] — 2027-01-01
 
 ### Añadido

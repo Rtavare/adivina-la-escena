@@ -2,7 +2,8 @@
 import { ref, watch } from 'vue'
 import QRCode from 'qrcode'
 
-import type { Team, TeamId } from '../types'
+import type { Team } from '../types'
+import type { ControllerRole } from '../remote/protocol'
 import { controllerUrl } from '../remote/protocol'
 
 /**
@@ -12,20 +13,20 @@ import { controllerUrl } from '../remote/protocol'
  */
 const props = defineProps<{
   roomCode: string
-  connected: Record<TeamId, boolean>
+  connected: Record<ControllerRole, boolean>
   teams: Team[]
   error: string
 }>()
 
 const emit = defineEmits<{ close: [] }>()
 
-const qr = ref<Record<TeamId, string>>({ azul: '', dorado: '' })
+const qr = ref<Record<ControllerRole, string>>({ azul: '', dorado: '', admin: '' })
 
 watch(
   () => props.roomCode,
   async (code) => {
     if (!code) return
-    for (const team of ['azul', 'dorado'] as TeamId[]) {
+    for (const team of ['azul', 'dorado', 'admin'] as ControllerRole[]) {
       const url = controllerUrl(window.location.origin, window.location.pathname, code, team)
       qr.value[team] = await QRCode.toDataURL(url, { width: 320, margin: 1 })
     }
@@ -33,7 +34,8 @@ watch(
   { immediate: true },
 )
 
-function teamName(id: TeamId): string {
+function teamName(id: ControllerRole): string {
+  if (id === 'admin') return '🎛️ Facilitador (admin)'
   return props.teams.find((t) => t.id === id)?.name ?? id
 }
 </script>
@@ -41,18 +43,20 @@ function teamName(id: TeamId): string {
 <template>
   <section class="qr-panel card" aria-label="Conectar teléfonos por equipo">
     <div class="qr-head">
-      <h2>📱 Un teléfono por equipo</h2>
+      <h2>📱 Teléfonos: dos equipos + facilitador</h2>
       <button type="button" class="btn btn-ghost" @click="emit('close')">Cerrar</button>
     </div>
     <p class="qr-how">
-      Cada equipo escanea <strong>su</strong> código. En el teléfono verán los números de las
-      posiciones del rompecabezas: tocan dos números y esas piezas se intercambian en pantalla.
-      Los equipos se alternan por turnos.
+      Cada equipo escanea <strong>su</strong> código y arma su tablero a la vez: tocan dos
+      números en el teléfono y esas piezas se intercambian en pantalla. El primero en
+      completar dentro de los 3 minutos gana. El código del
+      <strong>facilitador</strong> es solo para quien corre el juego: tiempo, pistas,
+      revelar y puntos desde su teléfono.
     </p>
     <p v-if="error" class="qr-error" role="alert">{{ error }}</p>
 
     <div class="qr-grid">
-      <figure v-for="team in (['azul', 'dorado'] as TeamId[])" :key="team" :class="team">
+      <figure v-for="team in (['azul', 'admin', 'dorado'] as ControllerRole[])" :key="team" :class="team">
         <img v-if="qr[team]" :src="qr[team]" :alt="`Código QR para ${teamName(team)}`" />
         <figcaption>
           <strong>{{ teamName(team) }}</strong>
@@ -105,8 +109,14 @@ function teamName(id: TeamId): string {
 
 .qr-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 1rem;
+}
+
+@media (max-width: 900px) {
+  .qr-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 560px) {
@@ -129,6 +139,11 @@ figure.azul {
 
 figure.dorado {
   border-color: var(--gold);
+}
+
+figure.admin {
+  border-color: #7ee2a0;
+  background: rgba(126, 226, 160, 0.08);
 }
 
 figure img {

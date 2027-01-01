@@ -1,66 +1,69 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import type { DataConnection, Peer } from 'peerjs'
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 
-import {
-  hostPeerId,
-  type ControllerMessage,
-  type ControllerParams,
-  type HostMessage,
-  type RemoteState,
+import type { TeamId } from '../types'
+import type {
+  ControllerMessage,
+  ControllerParams,
+  RemoteState,
 } from '../remote/protocol'
+import { SUPABASE_ANON_KEY, SUPABASE_URL, roomChannel } from '../remote/supabaseConfig'
 
 /**
- * Control del teléfono de un equipo.
+ * Control del teléfono de un equipo (modo carrera).
  *
- * Muestra la cuadrícula de posiciones numeradas igual que el rompecabezas
- * en pantalla (1 arriba a la izquierda, en orden de lectura). El equipo toca
- * dos números y la pantalla intercambia esas piezas. Solo puede mover en su
- * turno; las posiciones ya correctas llegan bloqueadas con ✓.
+ * Muestra la cuadrícula de posiciones numeradas de SU tablero, igual que en
+ * pantalla. Los dos equipos arman a la vez dentro de los 3 minutos: toca dos
+ * números y esas piezas se intercambian. El primero en completar gana.
  */
-const props = defineProps<{ params: ControllerParams }>()
+const props = defineProps<{ params: ControllerParams & { team: TeamId } }>()
 
 const status = ref<'connecting' | 'connected' | 'error'>('connecting')
 const state = ref<RemoteState | null>(null)
 const selected = ref<number | null>(null)
 const notice = ref('')
 
-let peer: Peer | null = null
-let conn: DataConnection | null = null
+let client: SupabaseClient | null = null
+let channel: RealtimeChannel | null = null
 
 const myTeam = computed(() => state.value?.teams.find((t) => t.id === props.params.team))
 const otherTeam = computed(() => state.value?.teams.find((t) => t.id !== props.params.team))
-const isMyTurn = computed(
-  () => state.value?.phase === 'playing' && state.value.activeTeam === props.params.team,
+const myBoard = computed(() => state.value?.boards[props.params.team])
+const otherBoard = computed(() =>
+  state.value ? state.value.boards[props.params.team === 'azul' ? 'dorado' : 'azul'] : null,
 )
-const canPlay = computed(() => status.value === 'connected' && isMyTurn.value)
+const canPlay = computed(() => status.value === 'connected' && state.value?.phase === 'playing')
 
 const phaseText = computed(() => {
   if (status.value === 'connecting') return 'Conectando con la pantalla…'
-  if (status.value === 'error') return 'No se pudo conectar. Revisa que la pantalla siga abierta y toca Reintentar.'
-  if (!state.value) return 'Conectado. Esperando el juego…'
+  if (status.value === 'error')
+    return 'No se pudo conectar. Revisa que la pantalla siga abierta y toca Reintentar.'
+  if (!state.value) return 'Conectado ✓ Esperando a la pantalla…'
   switch (state.value.phase) {
     case 'start':
-      return 'Conectado ✓ Espera a que el líder empiece el juego.'
+      return 'Conectado ✓ Espera a que el líder empiece la carrera.'
     case 'playing':
-      return isMyTurn.value
-        ? '¡Es tu turno! Toca dos números para intercambiar esas piezas.'
-        : `Turno de ${otherTeam.value?.name ?? 'el otro equipo'}. Mira la pantalla 👀`
+      return `🏁 ¡Carrera! Toca dos números para intercambiar piezas. Quedan ${state.value.timerDisplay}. El primero en completar gana.`
     case 'completed':
     case 'revealed':
-      return '¡Escena completada! Respondan en voz alta: ¿qué escena es, quiénes son los personajes y cuál es el mensaje?'
+      return state.value.winner === props.params.team
+        ? '🏆 ¡Tu equipo ganó la carrera! Respondan: ¿qué escena es, quiénes son los personajes y cuál es el mensaje?'
+        : state.value.winner
+          ? `${otherTeam.value?.name ?? 'El otro equipo'} completó primero. ¡A responder y a la próxima escena!`
+          : '⏰ Se acabó el tiempo. Respondan en voz alta la escena, los personajes y el mensaje.'
     case 'final':
       return 'Juego terminado. ¡Gracias por jugar!'
   }
 })
 
 function send(message: ControllerMessage): void {
-  if (conn?.open) conn.send(message)
+  void channel?.send({ type: 'broadcast', event: 'controller', payload: message })
 }
 
 function tapNumber(pos: number): void {
-  if (!canPlay.value || !state.value) return
-  if (state.value.locked[pos]) return
+  if (!canPlay.value || !myBoard.value) return
+  if (myBoard.value.locked[pos]) return
   notice.value = ''
   if (selected.value === null) {
     selected.value = pos
@@ -74,44 +77,38 @@ function tapNumber(pos: number): void {
   }
 }
 
-function passTurn(): void {
-  if (!canPlay.value) return
-  selected.value = null
-  send({ type: 'pass', team: props.params.team })
-}
-
 async function connect(): Promise<void> {
   status.value = 'connecting'
   notice.value = ''
   try {
-    const { Peer } = await import('peerjs')
-    peer?.destroy()
-    peer = new Peer()
-    peer.on('open', () => {
-      conn = peer!.connect(hostPeerId(props.params.roomCode), { reliable: true })
-      conn.on('open', () => {
-        status.value = 'connected'
-        send({ type: 'hello', team: props.params.team })
-      })
-      conn.on('data', (raw) => {
-        const message = raw as HostMessage
-        if (message.type === 'state') {
-          state.value = message.state
-          if (!isMyTurn.value) selected.value = null
-        } else if (message.type === 'rejected') {
-          notice.value = message.reason
-          selected.value = null
-        }
-      })
-      conn.on('close', () => {
-        if (status.value === 'connected') status.value = 'error'
-      })
-      conn.on('error', () => {
-        status.value = 'error'
-      })
+    const { createClient } = await import('@supabase/supabase-js')
+    if (channel) await client?.removeChannel(channel)
+    client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    channel = client.channel(roomChannel(props.params.roomCode), {
+      config: {
+        broadcast: { self: false },
+        presence: { key: `controller-${props.params.team}-${Math.random().toString(36).slice(2, 8)}` },
+      },
     })
-    peer.on('error', () => {
-      status.value = 'error'
+    channel.on('broadcast', { event: 'state' }, ({ payload }) => {
+      state.value = payload as RemoteState
+      status.value = 'connected'
+      if (state.value.phase !== 'playing') selected.value = null
+    })
+    channel.on('broadcast', { event: 'rejected' }, ({ payload }) => {
+      const rejected = payload as { team: TeamId; reason: string }
+      if (rejected.team === props.params.team) {
+        notice.value = rejected.reason
+        selected.value = null
+      }
+    })
+    channel.subscribe(async (subStatus) => {
+      if (subStatus === 'SUBSCRIBED') {
+        await channel!.track({ role: 'controller', team: props.params.team })
+        send({ type: 'hello', team: props.params.team })
+      } else if (subStatus === 'CHANNEL_ERROR' || subStatus === 'TIMED_OUT') {
+        status.value = 'error'
+      }
     })
   } catch {
     status.value = 'error'
@@ -119,7 +116,9 @@ async function connect(): Promise<void> {
 }
 
 onMounted(connect)
-onUnmounted(() => peer?.destroy())
+onUnmounted(() => {
+  if (channel) void client?.removeChannel(channel)
+})
 </script>
 
 <template>
@@ -128,8 +127,9 @@ onUnmounted(() => peer?.destroy())
       <p class="kicker">Adivina la escena · Control del equipo</p>
       <h1>{{ myTeam?.name ?? (params.team === 'azul' ? 'Equipo Azul' : 'Equipo Dorado') }}</h1>
       <p v-if="state" class="meta">
-        Escena {{ state.round }} de {{ state.totalRounds }} · Piezas correctas:
-        {{ state.correctCount }} de {{ state.total }}
+        Escena {{ state.round }} de {{ state.totalRounds }} · Tu tablero:
+        {{ myBoard?.correctCount }} de {{ state.total }} · Rival:
+        {{ otherBoard?.correctCount }} de {{ state.total }} · ⏱ {{ state.timerDisplay }}
       </p>
       <p v-if="state" class="scores">
         <span v-for="team in state.teams" :key="team.id" :class="{ mine: team.id === params.team }">
@@ -138,7 +138,7 @@ onUnmounted(() => peer?.destroy())
       </p>
     </header>
 
-    <p class="phase" :class="{ turn: isMyTurn }" aria-live="polite">{{ phaseText }}</p>
+    <p class="phase" :class="{ turn: canPlay }" aria-live="polite">{{ phaseText }}</p>
     <p v-if="notice" class="notice" role="alert">{{ notice }}</p>
     <p v-if="state?.lastMove" class="last-move">{{ state.lastMove }}</p>
 
@@ -156,17 +156,17 @@ onUnmounted(() => peer?.destroy())
         class="number"
         :class="{
           selected: selected === pos - 1,
-          locked: state.locked[pos - 1],
+          locked: myBoard?.locked[pos - 1],
         }"
-        :disabled="!canPlay || state.locked[pos - 1]"
+        :disabled="!canPlay || myBoard?.locked[pos - 1]"
         :aria-label="
-          state.locked[pos - 1]
+          myBoard?.locked[pos - 1]
             ? `Posición ${pos}, ya está correcta`
             : `Posición ${pos}`
         "
         @click="tapNumber(pos - 1)"
       >
-        {{ state.locked[pos - 1] ? '✓' : pos }}
+        {{ myBoard?.locked[pos - 1] ? '✓' : pos }}
       </button>
     </div>
 
@@ -176,9 +176,6 @@ onUnmounted(() => peer?.destroy())
     </p>
 
     <div class="actions">
-      <button v-if="state?.phase === 'playing'" type="button" class="btn" :disabled="!canPlay" @click="passTurn">
-        Pasar turno
-      </button>
       <button v-if="status === 'error'" type="button" class="btn btn-primary" @click="connect">
         Reintentar conexión
       </button>

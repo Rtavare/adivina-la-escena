@@ -16,16 +16,18 @@ Cómo correr el juego en la Sociedad de Jóvenes sin que se te acabe el tiempo.
 
 ## Con teléfonos (recomendado)
 
-1. Toca **📱 Teléfonos** arriba y deja los dos QR en pantalla.
-2. Un representante de cada equipo escanea **su** código. Cuando el panel
-   diga “Teléfono conectado” en ambos, cierra el panel y empieza el juego.
-3. Cada pieza del rompecabezas lleva un número. En su turno, el equipo toca
-   dos números en su teléfono y esas piezas se intercambian en pantalla.
-   El otro teléfono espera su turno automáticamente.
-4. Si un equipo se traba, puede **Pasar turno** desde su teléfono, o tú lo
-   pasas desde la pantalla. El primer turno alterna en cada escena.
-5. ¿Un teléfono no conecta? Revisa que tenga internet y que la pantalla
-   siga abierta; el juego también funciona tocando la pantalla directamente.
+1. Toca **📱 Teléfonos** arriba: aparecen tres QR — Equipo Azul, Facilitador
+   y Equipo Dorado. El panel marca en vivo quién ya escaneó y está conectado.
+2. Tú escaneas el QR del **facilitador**: desde tu teléfono empiezas el juego,
+   controlas el tiempo, das pistas, revelas la respuesta y asignas puntos,
+   sin tocar la computadora del proyector.
+3. Un representante de cada equipo escanea **su** código. Es una **carrera**:
+   ambos equipos arman la misma escena a la vez, cada uno en su tablero,
+   dentro de los 3 minutos. Tocan dos números en el teléfono y esas piezas se
+   intercambian en pantalla. El primero en completar gana la escena; si se
+   acaba el tiempo, gana quien tenga más piezas correctas.
+4. ¿Un teléfono no conecta? Revisa que tenga internet y que la pantalla siga
+   abierta; los tableros también funcionan tocando la pantalla directamente.
 
 ## Cómo correr cada ronda
 

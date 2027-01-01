@@ -37,23 +37,26 @@ puntos por equipo. Al final se anuncia el equipo ganador.
 **Dificultades:** Fácil 3×3 (9 piezas) · Normal 4×3 (12 piezas) ·
 Difícil 4×4 (16 piezas).
 
-### 📱 Un teléfono por equipo (QR en vivo)
+### 📱 QR en vivo: dos equipos + facilitador
 
-Toca **📱 Teléfonos** en la barra superior y la pantalla muestra **dos códigos
-QR**, uno por equipo. Cada equipo escanea el suyo y su teléfono se convierte
-en su control: muestra la cuadrícula de **posiciones numeradas** igual que el
-rompecabezas en pantalla (cada pieza lleva su número). El equipo toca dos
-números y esas piezas se intercambian en la pantalla grande. Los equipos se
-alternan por turnos — el teléfono del equipo que no juega queda en espera — y
-las posiciones ya correctas llegan bloqueadas con ✓. La conexión es directa
-teléfono → pantalla por WebRTC (PeerJS); no hay cuentas ni servidor propio,
-solo se necesita internet. Si un teléfono falla, la pantalla sigue funcionando
-con mouse o toque como siempre.
+Toca **📱 Teléfonos** en la barra superior y la pantalla muestra **tres
+códigos QR**: uno por equipo y uno para el **facilitador (admin)**. El panel
+registra en vivo qué dispositivos ya escanearon y están conectados.
 
-**Pantalla de 100"**: en pantallas 16:9 de 1920×1080 en adelante la interfaz
-escala sola — tablero a la izquierda ocupando casi todo el alto, controles en
-columna derecha, letra grande para leerse desde el fondo y todo sin scroll.
-El modo **Pantalla grande** añade un paso más de escala.
+- **Equipos (carrera, sin turnos):** cada equipo arma la misma escena en su
+  propio tablero, a la vez, dentro de los 3 minutos. El teléfono muestra la
+  cuadrícula de **posiciones numeradas** de su tablero; tocar dos números
+  intercambia esas piezas en pantalla. El primero en completar gana la
+  escena (100 puntos automáticos); si se acaba el tiempo, gana quien tenga
+  más piezas correctas.
+- **Facilitador:** su teléfono corre el juego sin tocar la computadora del
+  proyector — empezar, iniciar/pausar el tiempo, pistas, mezclar, completar,
+  revelar la respuesta, siguiente escena y asignar puntos. También ve la
+  respuesta de la escena (solo él).
+
+La conexión usa un canal Realtime (Supabase broadcast + presence) reutilizando
+el proyecto de la iglesia; no se guardan datos del juego. Si un teléfono
+falla, los tableros también se pueden jugar tocando la pantalla.
 
 **Atajos de teclado:** `Espacio` = temporizador · `R` = revelar respuesta ·
 `N` = siguiente escena. También incluye botones de pantalla completa y modo
@@ -102,7 +105,7 @@ src/
     usePuzzle.ts           Lógica del rompecabezas (barajar, intercambiar,
                            bloquear piezas correctas, progreso)
     useTimer.ts            Cuenta regresiva de 3 minutos
-    useRemoteHost.ts       Sala WebRTC que escucha a los dos teléfonos
+    useRemoteHost.ts       Sala Realtime: presencia y mensajes de los teléfonos
   components/
     StartScreen.vue        Nombres de equipo y dificultad
     PuzzleBoard.vue        Tablero: piezas con background-position,
@@ -111,8 +114,9 @@ src/
     GameTimer.vue          Temporizador visible y controles
     AnswerPanel.vue        Preguntas, respuesta y asignación de puntos
     FinalScreen.vue        Ganador, marcador final y jugar otra vez
-    PhoneQrPanel.vue       Los dos QR, uno por equipo
-    PhoneController.vue    Control del teléfono: cuadrícula numerada
+    PhoneQrPanel.vue       Los tres QR: dos equipos + facilitador
+    PhoneController.vue    Control del equipo: cuadrícula numerada
+    AdminController.vue    Control del facilitador
   remote/
     protocol.ts            Mensajes pantalla ↔ teléfonos y código de sala
   assets/

@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import AnswerPanel from './components/AnswerPanel.vue'
 import FinalScreen from './components/FinalScreen.vue'
 import GameTimer from './components/GameTimer.vue'
+import AdminController from './components/AdminController.vue'
 import PhoneController from './components/PhoneController.vue'
 import PhoneQrPanel from './components/PhoneQrPanel.vue'
 import PuzzleBoard from './components/PuzzleBoard.vue'
@@ -12,7 +13,6 @@ import StartScreen from './components/StartScreen.vue'
 import { usePuzzle } from './composables/usePuzzle'
 import { useRemoteHost } from './composables/useRemoteHost'
 import {
-  otherTeam,
   parseControllerParams,
   type ControllerMessage,
   type RemoteState,
@@ -65,11 +65,17 @@ const difficulty = computed(
   () => DIFFICULTIES.find((d) => d.id === difficultyId.value) ?? DIFFICULTIES[1]!,
 )
 
-const puzzle = usePuzzle(difficulty.value.cols, difficulty.value.rows)
-const timer = useTimer(ROUND_SECONDS, beep)
+// Modo carrera: cada equipo arma la misma escena en su propio tablero,
+// a la vez, dentro de los 3 minutos. El primero en completar gana la ronda.
+const puzzles: Record<TeamId, ReturnType<typeof usePuzzle>> = {
+  azul: usePuzzle(difficulty.value.cols, difficulty.value.rows),
+  dorado: usePuzzle(difficulty.value.cols, difficulty.value.rows),
+}
+const winner = ref<TeamId | null>(null)
+const timer = useTimer(ROUND_SECONDS, onTimeUp)
 
-// --- Control por teléfono: un dispositivo por equipo, por turnos -----------
-const activeTeam = ref<TeamId>('azul')
+// --- Control por teléfono: un dispositivo por equipo + facilitador --------
+
 const showQrPanel = ref(false)
 const lastMove = ref('')
 const remote = useRemoteHost(handleRemoteMessage)
@@ -82,58 +88,144 @@ const remoteState = computed<RemoteState>(() => ({
   phase: phase.value,
   round: roundIndex.value + 1,
   totalRounds: SCENES.length,
-  cols: puzzle.cols.value,
-  rows: puzzle.rows.value,
-  locked: puzzle.pieces.value.map((piece, pos) => piece === pos),
-  correctCount: puzzle.correctCount.value,
-  total: puzzle.total.value,
-  activeTeam: activeTeam.value,
+  cols: puzzles.azul.cols.value,
+  rows: puzzles.azul.rows.value,
+  total: puzzles.azul.total.value,
+  boards: {
+    azul: {
+      locked: puzzles.azul.pieces.value.map((piece, pos) => piece === pos),
+      correctCount: puzzles.azul.correctCount.value,
+    },
+    dorado: {
+      locked: puzzles.dorado.pieces.value.map((piece, pos) => piece === pos),
+      correctCount: puzzles.dorado.correctCount.value,
+    },
+  },
+  winner: winner.value,
   teams: teams.value.map((t) => ({ ...t })),
   lastMove: lastMove.value,
+  timerDisplay: timer.display.value,
+  timerRunning: timer.running.value,
+  cluesShown: cluesShown.value,
+  totalClues: scene.value.clues.length,
+  awards: JSON.parse(JSON.stringify(awards.value)) as RoundAwards,
+  sceneInfo: {
+    title: scene.value.title,
+    reference: scene.value.reference,
+    characters: scene.value.characters,
+    message: scene.value.message,
+  },
 }))
 
 watch(remoteState, (state) => remote.broadcast(state), { immediate: true })
 
 function doSwap(a: number, b: number, team: TeamId): boolean {
   if (phase.value !== 'playing') return false
-  if (!puzzle.swap(a, b)) return false
+  if (!puzzles[team].swap(a, b)) return false
   lastMove.value = `${teamName(team)} movió ${a + 1} ↔ ${b + 1}`
-  if (remote.enabled.value && !puzzle.isComplete.value) {
-    activeTeam.value = otherTeam(team)
-  }
   return true
+}
+
+/** Cierra la carrera: gana quien completó (o quien iba adelante al tiempo). */
+function finishRound(roundWinner: TeamId | null): void {
+  if (phase.value !== 'playing') return
+  timer.pause()
+  winner.value = roundWinner
+  phase.value = 'completed'
+  if (roundWinner && !awards.value[roundWinner].escena) {
+    toggleAward(roundWinner, 'escena')
+  }
+  lastMove.value = roundWinner
+    ? `🏆 ${teamName(roundWinner)} completó primero y gana la escena`
+    : '⏰ Se acabó el tiempo'
+}
+
+function onTimeUp(): void {
+  beep()
+  const azul = puzzles.azul.correctCount.value
+  const dorado = puzzles.dorado.correctCount.value
+  finishRound(azul === dorado ? null : azul > dorado ? 'azul' : 'dorado')
+}
+
+/** Botón del líder: completa ambos tableros y gana quien iba adelante. */
+function completeBoth(): void {
+  const azul = puzzles.azul.correctCount.value
+  const dorado = puzzles.dorado.correctCount.value
+  finishRound(azul === dorado ? null : azul > dorado ? 'azul' : 'dorado')
+  puzzles.azul.solve()
+  puzzles.dorado.solve()
 }
 
 function handleRemoteMessage(message: ControllerMessage): void {
   if (message.type === 'hello') return
+  if (message.type === 'admin') {
+    handleAdminAction(message.action)
+    return
+  }
+  if (message.type === 'award') {
+    if (phase.value === 'completed' || phase.value === 'revealed') {
+      toggleAward(message.team, message.category)
+    }
+    return
+  }
   if (phase.value !== 'playing') {
     remote.reject(message.team, 'Espera a que empiece la escena.')
     return
   }
-  if (message.team !== activeTeam.value) {
-    remote.reject(message.team, `Todavía no es tu turno: juega ${teamName(activeTeam.value)}.`)
-    return
-  }
-  if (message.type === 'pass') {
-    lastMove.value = `${teamName(message.team)} pasó el turno`
-    activeTeam.value = otherTeam(message.team)
-  } else if (!doSwap(message.a, message.b, message.team)) {
+  if (!doSwap(message.a, message.b, message.team)) {
     remote.reject(message.team, 'Ese movimiento no se puede: una de las piezas ya está en su lugar.')
   }
 }
 
-/** Toque en la pantalla: cuenta como movimiento del equipo en turno. */
-function onBoardTap(pos: number): void {
-  if (puzzle.isLocked(pos)) return
-  if (puzzle.selected.value === null || puzzle.selected.value === pos) {
-    puzzle.tap(pos)
-  } else {
-    doSwap(puzzle.selected.value, pos, activeTeam.value)
+/** El facilitador (QR admin) corre el juego desde su teléfono. */
+function handleAdminAction(action: string): void {
+  switch (action) {
+    case 'start-game':
+      if (phase.value === 'start' || phase.value === 'final') startGame()
+      break
+    case 'timer-toggle':
+      if (phase.value === 'playing') timer.toggle()
+      break
+    case 'timer-reset':
+      timer.reset(ROUND_SECONDS)
+      break
+    case 'hint':
+      if (phase.value === 'playing') showHint()
+      break
+    case 'shuffle':
+      if (phase.value === 'playing') {
+        puzzles.azul.shuffle()
+        puzzles.dorado.shuffle()
+      }
+      break
+    case 'complete':
+      if (phase.value === 'playing') completeBoth()
+      break
+    case 'reveal':
+      if (phase.value === 'completed') phase.value = 'revealed'
+      break
+    case 'next':
+      if (phase.value === 'revealed') nextRound()
+      break
+    case 'restart':
+      restart()
+      break
   }
 }
 
-function onBoardSwap(a: number, b: number): void {
-  doSwap(a, b, activeTeam.value)
+/** Toque directo en un tablero de la pantalla. */
+function onBoardTap(team: TeamId, pos: number): void {
+  const board = puzzles[team]
+  if (board.isLocked(pos)) return
+  if (board.selected.value === null || board.selected.value === pos) {
+    board.tap(pos)
+  } else {
+    doSwap(board.selected.value, pos, team)
+  }
+}
+
+function onBoardSwap(team: TeamId, a: number, b: number): void {
+  doSwap(a, b, team)
 }
 
 async function togglePhones(): Promise<void> {
@@ -145,13 +237,12 @@ async function togglePhones(): Promise<void> {
   }
 }
 
-// Al completarse el rompecabezas (armándolo o con "Completar"), se pasa a
-// la fase de preguntas y el temporizador se detiene.
-watch(puzzle.isComplete, (complete) => {
-  if (complete && phase.value === 'playing') {
-    timer.pause()
-    phase.value = 'completed'
-  }
+// El primero en completar su tablero gana la carrera.
+watch(puzzles.azul.isComplete, (complete) => {
+  if (complete) finishRound('azul')
+})
+watch(puzzles.dorado.isComplete, (complete) => {
+  if (complete) finishRound('dorado')
 })
 
 function startGame(): void {
@@ -164,13 +255,13 @@ function startGame(): void {
 }
 
 function beginRound(): void {
-  // El primer turno alterna por ronda para que sea justo.
-  activeTeam.value = roundIndex.value % 2 === 0 ? 'azul' : 'dorado'
+  winner.value = null
   lastMove.value = ''
   awards.value = emptyAwards()
   cluesShown.value = 0
   peeking.value = false
-  puzzle.setSize(difficulty.value.cols, difficulty.value.rows)
+  puzzles.azul.setSize(difficulty.value.cols, difficulty.value.rows)
+  puzzles.dorado.setSize(difficulty.value.cols, difficulty.value.rows)
   timer.reset(ROUND_SECONDS)
   phase.value = 'playing'
 }
@@ -253,7 +344,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
-  <PhoneController v-if="controllerParams" :params="controllerParams" />
+  <AdminController
+    v-if="controllerParams?.team === 'admin'"
+    :params="controllerParams"
+  />
+  <PhoneController
+    v-else-if="controllerParams"
+    :params="controllerParams as typeof controllerParams & { team: 'azul' | 'dorado' }"
+  />
 
   <template v-else>
   <header class="topbar">
@@ -318,50 +416,66 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           @toggle-mute="muted = !muted"
         />
         <p class="progress" aria-live="polite">
-          Piezas correctas: {{ puzzle.correctCount.value }} de {{ puzzle.total.value }}
+          🏁 Carrera de 3 minutos: el primero en completar gana
         </p>
       </div>
 
       <div
         class="progress-bar"
         role="progressbar"
-        :aria-valuenow="puzzle.correctCount.value"
-        :aria-valuemax="puzzle.total.value"
+        :aria-valuenow="Math.max(puzzles.azul.correctCount.value, puzzles.dorado.correctCount.value)"
+        :aria-valuemax="puzzles.azul.total.value"
         aria-label="Progreso del rompecabezas"
       >
         <div
           class="fill"
-          :style="{ width: `${(puzzle.correctCount.value / puzzle.total.value) * 100}%` }"
+          :style="{ width: `${(Math.max(puzzles.azul.correctCount.value, puzzles.dorado.correctCount.value) / puzzles.azul.total.value) * 100}%` }"
         />
       </div>
 
-      <p v-if="remote.enabled.value && phase === 'playing'" class="turn-banner" aria-live="polite">
-        Turno de <strong :class="activeTeam">{{ teamName(activeTeam) }}</strong>
-        <span class="turn-dots">
+      <p v-if="phase !== 'playing' && winner" class="turn-banner" aria-live="polite">
+        🏆 <strong :class="winner">{{ teamName(winner) }}</strong> ganó la carrera de esta escena
+      </p>
+      <p v-else-if="phase === 'playing'" class="turn-banner" aria-live="polite">
+        🏁 ¡A armar! El primero en completar su tablero gana
+        <span v-if="remote.enabled.value" class="turn-dots">
           <span :class="{ on: remote.connected.value.azul }">● {{ teamName('azul') }}</span>
           <span :class="{ on: remote.connected.value.dorado }">● {{ teamName('dorado') }}</span>
+          <span :class="{ on: remote.connected.value.admin }">● Facilitador</span>
         </span>
-        <button type="button" class="btn btn-ghost" @click="activeTeam = otherTeam(activeTeam)">
-          Pasar turno
-        </button>
       </p>
 
-      <PuzzleBoard
-        :image="scene.image"
-        :pieces="puzzle.pieces.value"
-        :cols="puzzle.cols.value"
-        :rows="puzzle.rows.value"
-        :selected="puzzle.selected.value"
-        :peeking="peeking"
-        :solved="phase === 'completed' || phase === 'revealed'"
-        :show-numbers="remote.enabled.value"
-        @tap="onBoardTap"
-        @swap="onBoardSwap"
-      />
+      <div class="race-boards">
+        <section
+          v-for="team in teams"
+          :key="team.id"
+          class="team-board"
+          :class="[team.id, { winner: winner === team.id }]"
+        >
+          <h3>
+            {{ team.name }}
+            <span class="team-progress">
+              {{ puzzles[team.id].correctCount.value }}/{{ puzzles[team.id].total.value }} piezas
+            </span>
+          </h3>
+          <PuzzleBoard
+            :image="scene.image"
+            :pieces="puzzles[team.id].pieces.value"
+            :cols="puzzles[team.id].cols.value"
+            :rows="puzzles[team.id].rows.value"
+            :selected="puzzles[team.id].selected.value"
+            :peeking="peeking"
+            :solved="phase === 'completed' || phase === 'revealed'"
+            :show-numbers="true"
+            @tap="(pos) => onBoardTap(team.id, pos)"
+            @swap="(a, b) => onBoardSwap(team.id, a, b)"
+          />
+        </section>
+      </div>
 
       <template v-if="phase === 'playing'">
         <div class="controls">
-          <button type="button" class="btn" @click="puzzle.shuffle">Mezclar de nuevo</button>
+          <button type="button" class="btn" @click="handleAdminAction('shuffle')">Mezclar de nuevo</button>
           <button
             type="button"
             class="btn"
@@ -380,7 +494,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           >
             Mantén para ver la imagen
           </button>
-          <button type="button" class="btn" @click="puzzle.solve">Completar</button>
+          <button type="button" class="btn" @click="completeBoth">Completar</button>
         </div>
 
         <ul v-if="cluesShown > 0" class="clues" aria-live="polite">
@@ -508,6 +622,41 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   color: #7ee2a0;
 }
 
+.race-boards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.2rem;
+  max-width: 980px;
+  margin-inline: auto;
+}
+
+.team-board h3 {
+  margin: 0 0 0.5rem;
+  text-align: center;
+  font-size: clamp(1.2rem, 3vw, 1.6rem);
+}
+
+.team-board.azul h3 {
+  color: #7db4ff;
+}
+
+.team-board.dorado h3 {
+  color: var(--gold-light);
+}
+
+.team-board .team-progress {
+  display: block;
+  font-family: inherit;
+  font-size: 0.95rem;
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.team-board.winner :deep(.board) {
+  border-color: var(--gold-light);
+  box-shadow: 0 0 0 4px rgba(245, 179, 1, 0.55), 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+
 .controls {
   max-width: 980px;
   margin: 1rem auto 0;
@@ -541,7 +690,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
   .stage {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(340px, 24vw, 460px);
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 21vw, 420px);
     grid-template-rows: auto auto auto minmax(0, 1fr);
     column-gap: 1.4rem;
     align-items: start;
@@ -555,10 +704,16 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     margin-bottom: 0.55rem;
   }
 
-  .stage :deep(.board) {
+  .race-boards {
     grid-column: 1;
     grid-row: 2 / span 3;
-    width: min(100%, calc((100dvh - 215px) * 4 / 3));
+    grid-template-columns: 1fr 1fr;
+    max-width: none;
+    align-items: start;
+  }
+
+  .stage :deep(.board) {
+    width: min(100%, calc((100dvh - 300px) * 4 / 3));
     max-width: none;
   }
 
@@ -587,7 +742,42 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
     margin-top: 0;
   }
 
-  .controls {
+  .race-boards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.2rem;
+  max-width: 980px;
+  margin-inline: auto;
+}
+
+.team-board h3 {
+  margin: 0 0 0.5rem;
+  text-align: center;
+  font-size: clamp(1.2rem, 3vw, 1.6rem);
+}
+
+.team-board.azul h3 {
+  color: #7db4ff;
+}
+
+.team-board.dorado h3 {
+  color: var(--gold-light);
+}
+
+.team-board .team-progress {
+  display: block;
+  font-family: inherit;
+  font-size: 0.95rem;
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.team-board.winner :deep(.board) {
+  border-color: var(--gold-light);
+  box-shadow: 0 0 0 4px rgba(245, 179, 1, 0.55), 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+
+.controls {
     flex-direction: column;
     align-items: stretch;
   }
