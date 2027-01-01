@@ -721,13 +721,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   .big-board {
     grid-column: 1;
     grid-row: 2 / span 3;
-    width: 100%;
+    width: min(100%, calc((100dvh - 470px) * 4 / 3));
     max-width: none;
-    margin-inline: 0;
+    margin-inline: auto;
   }
 
   .stage :deep(.board) {
-    width: min(100%, calc((100dvh - 345px) * 4 / 3));
+    width: 100%;
     max-width: none;
   }
 
