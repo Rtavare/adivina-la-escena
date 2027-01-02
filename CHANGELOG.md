@@ -4,6 +4,17 @@ Todos los cambios notables de este proyecto se registran aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [2.1.0] - 2027-01-02
+
+### Añadido
+
+- **Terminar juego** para el facilitador (y en la pantalla grande), con
+  confirmación en dos toques para no tocarlo sin querer. Al terminar, la
+  pantalla grande salta al podio final con «¡Juego terminado!» y cada
+  teléfono recibe el aviso con su lugar y sus puntos, tabla final y
+  vibración larga (Android). Quien escanee después ve que el juego ya
+  terminó; el facilitador puede empezar otra partida desde su teléfono.
+
 ## [2.0.0] - 2027-01-01
 
 ### Cambiado

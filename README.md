@@ -35,9 +35,13 @@ escanean el mismo, escriben su nombre y entran) y el del **facilitador**
   ✓ con barra y puntos), temporizador, pistas y una vista de cómo va el
   líder. Al revelar, la respuesta salta en un modal grande y legible desde
   el fondo del salón.
-- **Facilitador:** empezar, iniciar/pausar/reiniciar el tiempo, pistas,
-  terminar ronda, revelar, siguiente escena y reiniciar — viendo la
-  respuesta solo él (el relay entrega ese estado solo a su teléfono).
+- **Facilitador:** solo él empieza el juego (los jugadores esperan en la
+  sala); también inicia/pausa/reinicia el tiempo, da pistas, termina la
+  ronda, revela, pasa de escena, reinicia y **termina el juego** cuando
+  quiera (confirmación en dos toques): la pantalla grande salta al podio
+  final y cada teléfono recibe el aviso «¡Juego terminado!» con su lugar
+  y sus puntos. Ve la respuesta solo él (el relay entrega ese estado solo
+  a su teléfono).
 
 **Dificultades:** Fácil 3×3 (9 piezas) · Normal 4×3 (12 piezas) ·
 Difícil 4×4 (16 piezas). Cada jugador recibe una mezcla distinta, sin

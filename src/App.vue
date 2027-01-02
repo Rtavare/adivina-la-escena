@@ -58,6 +58,8 @@ const bigScreen = ref(window.innerWidth >= 1100 && window.innerWidth > window.in
 const players = ref<PlayerState[]>([])
 /** Modal grande de respuesta: salta al revelar, se cierra con Cerrar. */
 const showRevealModal = ref(false)
+/** Confirmación en dos toques para Terminar juego (evita tocarlo sin querer). */
+const confirmEndGame = ref(false)
 const winnerId = ref<string | null>(null)
 const lastMove = ref('')
 
@@ -166,6 +168,10 @@ function handleJoin(playerId: string, rawName: string): void {
     }
     return
   }
+  if (phase.value === 'final') {
+    remote.reject(playerId, '🏁 El juego ya terminó. ¡Gracias por llegar!')
+    return
+  }
   // Entrar a mitad de ronda también vale: mezcla fresca y a jugar.
   players.value = [...players.value, freshPlayer(playerId, name)]
   lastMove.value = `🎉 ${name} entró al juego`
@@ -245,6 +251,9 @@ function handleAdminAction(action: string): void {
     case 'end-round':
       if (phase.value === 'playing') finishRound()
       break
+    case 'end-game':
+      endGame()
+      break
     case 'reveal':
       if (phase.value === 'completed') phase.value = 'revealed'
       break
@@ -303,6 +312,18 @@ function beginRound(): void {
   requestAnimationFrame(() => window.scrollTo({ top: 0 }))
 }
 
+/** Termina el juego completo ya: podio en pantalla y aviso en cada teléfono. */
+function endGame(): void {
+  if (phase.value === 'start' || phase.value === 'final') return
+  timer.pause()
+  showQrPanel.value = false
+  showRevealModal.value = false
+  lastMove.value = '🏁 Juego terminado'
+  confirmEndGame.value = false
+  phase.value = 'final'
+  requestAnimationFrame(() => window.scrollTo({ top: 0 }))
+}
+
 function nextRound(): void {
   if (isLastRound.value) {
     phase.value = 'final'
@@ -313,6 +334,7 @@ function nextRound(): void {
 }
 
 function restart(): void {
+  confirmEndGame.value = false
   phase.value = 'start'
   roundIndex.value = 0
   winnerId.value = null
@@ -414,6 +436,16 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         </button>
         <button type="button" class="btn btn-ghost" @click="toggleFullscreen">
           Pantalla completa
+        </button>
+        <button
+          v-if="phase === 'playing' || phase === 'completed' || phase === 'revealed'"
+          type="button"
+          class="btn btn-ghost end-game"
+          :class="{ confirming: confirmEndGame }"
+          @click="confirmEndGame ? endGame() : (confirmEndGame = true)"
+          @blur="confirmEndGame = false"
+        >
+          {{ confirmEndGame ? '¿Seguro? Toca otra vez para terminar' : '🏁 Terminar juego' }}
         </button>
         <button
           v-if="phase !== 'start'"
@@ -611,6 +643,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 .reset {
   opacity: 0.75;
+}
+
+.end-game.confirming {
+  border-color: #ff8a8a;
+  background: rgba(220, 60, 60, 0.25);
+  color: #ffd7d7;
 }
 
 .layout {

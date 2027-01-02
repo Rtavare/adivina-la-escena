@@ -66,6 +66,7 @@ export type AdminAction =
   | 'timer-reset'
   | 'hint'
   | 'end-round'
+  | 'end-game'
   | 'reveal'
   | 'next'
   | 'restart'

@@ -90,7 +90,7 @@ const phaseText = computed(() => {
     case 'final':
       return myFinalRank.value === 1
         ? '🏆 ¡Campeón o campeona del juego! ¡Felicidades!'
-        : 'Juego terminado. ¡Gracias por jugar! 🙌'
+        : '🏁 El juego terminó. ¡Gracias por jugar! 🙌'
   }
 })
 
@@ -178,6 +178,16 @@ function connect(): void {
   ws.onerror = () => ws.close()
 }
 
+// Aviso claro al terminar: vibración larga cuando llega el final.
+watch(
+  () => state.value?.phase,
+  (now, before) => {
+    if (now === 'final' && before && before !== 'final') {
+      navigator.vibrate?.([300, 100, 300, 100, 500])
+    }
+  },
+)
+
 // Vibración larga cuando coloco una pieza correcta (✓ nuevo).
 watch(myCorrect, (now, before) => {
   if (before !== undefined && now > before) {
@@ -228,6 +238,15 @@ onUnmounted(() => {
           <span class="fill" :style="{ width: `${state.total ? (myCorrect / state.total) * 100 : 0}%` }" />
         </span>
       </div>
+
+      <section v-if="state && state.phase === 'final'" class="game-over" aria-live="polite">
+        <p class="game-over-title">🏁 ¡Juego terminado!</p>
+        <p v-if="me" class="game-over-detail">
+          <template v-if="myFinalRank">Terminaste en el lugar <strong>#{{ myFinalRank }}</strong> · </template>
+          <strong>{{ me.score }} puntos</strong>
+        </p>
+        <p class="game-over-thanks">¡Gracias por jugar! Mira el podio en la pantalla grande. 🙌</p>
+      </section>
 
       <p class="phase" :class="{ turn: canPlay }" aria-live="polite">{{ phaseText }}</p>
       <p v-if="notice" class="notice" role="alert">{{ notice }}</p>
@@ -386,6 +405,46 @@ h1 {
 .phase.turn {
   border-color: var(--gold);
   background: rgba(245, 179, 1, 0.14);
+}
+
+.game-over {
+  margin: 1.1rem auto;
+  padding: 1.2rem 1.1rem;
+  border-radius: var(--radius);
+  border: 4px solid var(--gold);
+  background: linear-gradient(180deg, rgba(245, 179, 1, 0.22), rgba(245, 179, 1, 0.08));
+  animation: game-over-bounce 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes game-over-bounce {
+  0% { opacity: 0; transform: translateY(44px) scale(0.72); }
+  60% { opacity: 1; transform: translateY(-10px) scale(1.04); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-over { animation: none; }
+}
+
+.game-over-title {
+  margin: 0;
+  font-size: clamp(1.9rem, 9vw, 2.7rem);
+  font-weight: 900;
+  line-height: 1.1;
+  color: var(--gold-light);
+}
+
+.game-over-detail {
+  margin: 0.6rem 0 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.game-over-thanks {
+  margin: 0.45rem 0 0;
+  font-weight: 700;
+  color: var(--muted);
+  line-height: 1.45;
 }
 
 .notice {

@@ -23,6 +23,7 @@ const rest = computed(() => ranked.value.slice(3))
 
 <template>
   <section class="final card">
+    <p class="game-over">🏁 ¡Juego terminado!</p>
     <p class="trophy" aria-hidden="true">🏆</p>
     <h2 class="headline">
       <template v-if="winner">¡Ganó {{ winner.name }}!</template>
@@ -62,6 +63,26 @@ const rest = computed(() => ranked.value.slice(3))
   max-width: 760px;
   margin: 2rem auto;
   text-align: center;
+}
+
+.game-over {
+  margin: 0;
+  font-size: clamp(1.3rem, 4vw, 2rem);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gold-light);
+  animation: game-over-bounce 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes game-over-bounce {
+  0% { opacity: 0; transform: translateY(34px) scale(0.75); }
+  60% { opacity: 1; transform: translateY(-8px) scale(1.05); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-over { animation: none; }
 }
 
 .trophy {

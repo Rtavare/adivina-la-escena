@@ -21,6 +21,8 @@ import { roomSocket } from '../remote/relay'
 const props = defineProps<{ params: ControllerParams }>()
 
 const status = ref<'connecting' | 'connected' | 'error'>('connecting')
+/** Confirmación en dos toques para Terminar juego. */
+const confirmEndGame = ref(false)
 const state = ref<RemoteState | null>(null)
 
 let socket: WebSocket | null = null
@@ -55,7 +57,18 @@ function send(message: ControllerMessage): void {
 }
 
 function act(action: AdminAction): void {
+  if (action !== 'end-game') confirmEndGame.value = false
   send({ type: 'admin', action })
+}
+
+function endGame(): void {
+  if (!confirmEndGame.value) {
+    confirmEndGame.value = true
+    navigator.vibrate?.([80, 40, 80])
+    return
+  }
+  confirmEndGame.value = false
+  act('end-game')
 }
 
 function connect(): void {
@@ -181,6 +194,20 @@ onUnmounted(() => {
           >
             {{ state.round >= state.totalRounds ? '🏆 Ver podio final' : '➡ Siguiente escena' }}
           </button>
+          <button
+            v-if="state.phase === 'playing' || state.phase === 'completed' || state.phase === 'revealed'"
+            type="button"
+            class="btn end-game"
+            :class="{ confirming: confirmEndGame }"
+            @click="endGame"
+            @blur="confirmEndGame = false"
+          >
+            {{ confirmEndGame ? '¿Seguro? Toca otra vez: termina para todos' : '🏁 Terminar juego' }}
+          </button>
+          <p v-if="state.phase === 'final'" class="ended-note" aria-live="polite">
+            🏁 Juego terminado: el podio está en la pantalla grande y cada
+            teléfono recibió el aviso. Toca Empezar el juego para otra partida.
+          </p>
           <button type="button" class="btn btn-ghost" @click="act('restart')">
             Reiniciar juego
           </button>
@@ -260,6 +287,22 @@ h1 {
   width: 100%;
   min-height: 3.2rem;
   font-size: 1.1rem;
+}
+
+.end-game {
+  border-color: #ff8a8a;
+}
+
+.end-game.confirming {
+  background: rgba(220, 60, 60, 0.3);
+  color: #ffd7d7;
+}
+
+.ended-note {
+  margin: 0;
+  font-weight: 800;
+  line-height: 1.45;
+  color: #7ee2a0;
 }
 
 footer {

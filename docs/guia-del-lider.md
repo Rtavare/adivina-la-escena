@@ -29,8 +29,9 @@ Cómo correr el juego en la Sociedad de Jóvenes sin que se te acabe el tiempo.
 
 ## Cómo correr cada ronda
 
-1. Cuando estén dentro, toca **Empezar el juego** (en pantalla o en tu
-   teléfono de facilitador) e inicia el temporizador (3 minutos).
+1. Cuando estén dentro, toca **Empezar el juego** en tu teléfono de
+   facilitador: solo tú arrancas la partida, los jugadores esperan en la
+   sala. Luego inicia el temporizador (3 minutos).
 2. Cada quien arma **su propio rompecabezas** en su teléfono: toca dos
    piezas para intercambiarlas. Cada pieza correcta se marca ✓, suma
    **10 puntos** y el contador sigue subiendo. La pantalla grande muestra
@@ -45,6 +46,14 @@ Cómo correr el juego en la Sociedad de Jóvenes sin que se te acabe el tiempo.
    legible desde el fondo. Cierra con una frase de aplicación.
 6. Toca **Siguiente escena** (en el modal, en pantalla o en tu teléfono).
    Al final de las escenas sale el podio con los puntos acumulados.
+
+## Terminar el juego
+
+Cuando quieras cerrar la actividad (aunque falten escenas), toca
+**🏁 Terminar juego** en tu teléfono de facilitador y confirma tocando
+otra vez. La pantalla grande muestra el podio final con «¡Juego
+terminado!» y cada teléfono recibe el aviso con su lugar y sus puntos.
+Para otra partida, toca **Empezar el juego** en tu teléfono.
 
 ## Tiempo recomendado
 
