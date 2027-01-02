@@ -282,8 +282,8 @@ function startGame(): void {
   })
   roundIndex.value = 0
   beginRound()
-  // Sin sala abierta nadie puede entrar: ábrela y muestra el QR.
-  if (!remote.enabled.value) void togglePhones()
+  // Al arrancar, el panel QR se cierra solo: la pantalla queda en el juego.
+  showQrPanel.value = false
 }
 
 function beginRound(): void {
