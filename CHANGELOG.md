@@ -4,6 +4,18 @@ Todos los cambios notables de este proyecto se registran aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [2.2.0] - 2027-01-02
+
+### Añadido
+
+- **Duelo 1 contra 1 sin facilitador**: en la pantalla inicial se elige
+  el modo. En el duelo solo entran dos jugadores (el tercero recibe el
+  aviso de sala llena), el QR del facilitador no aparece, cualquiera de
+  los dos empieza desde su teléfono cuando ambos están dentro, el
+  temporizador arranca solo cada escena, y desde el teléfono se puede
+  pedir pista, revelar, pasar de escena, terminar el juego (dos toques)
+  y pedir revancha al final.
+
 ## [2.1.0] - 2027-01-02
 
 ### Añadido

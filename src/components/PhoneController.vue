@@ -7,6 +7,7 @@ import { SCENES } from '../data/scenes'
 import { rankFinal, rankOf, rankRound } from '../game/players'
 import type {
   ControllerMessage,
+  PlayerAction,
   ControllerParams,
   RemoteState,
 } from '../remote/protocol'
@@ -47,6 +48,8 @@ const status = ref<'connecting' | 'connected' | 'error'>('connecting')
 const state = ref<RemoteState | null>(null)
 const selected = ref<number | null>(null)
 const notice = ref('')
+/** Confirmación en dos toques para Terminar juego en el duelo. */
+const confirmEndGame = ref(false)
 
 let socket: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -74,7 +77,11 @@ const phaseText = computed(() => {
   if (!state.value) return 'Conectado ✓ Esperando a la pantalla…'
   switch (state.value.phase) {
     case 'start':
-      return `¡Ya estás dentro, ${name.value}! 🎉 Espera a que el líder empiece. Mira la pantalla grande: ahí va saliendo quién más ha entrado.`
+      return state.value.mode === 'duel'
+        ? state.value.players.length >= 2
+          ? `⚔️ ¡Ya están los dos duelistas, ${name.value}! Toca Empezar el duelo cuando estés listo/a.`
+          : `⚔️ ¡Ya estás dentro, ${name.value}! Esperando a tu rival…`
+        : `¡Ya estás dentro, ${name.value}! 🎉 Espera a que el líder empiece. Mira la pantalla grande: ahí va saliendo quién más ha entrado.`
     case 'playing':
       return me.value?.finished
         ? '🏁 ¡Completaste tu rompecabezas! Ahora a esperar a los demás y a adivinar la escena.'
@@ -106,6 +113,22 @@ function join(): void {
   joined.value = true
   send({ type: 'join', playerId, name: clean })
   navigator.vibrate?.(60)
+}
+
+function duelAct(action: PlayerAction): void {
+  if (action !== 'end-game') confirmEndGame.value = false
+  send({ type: 'player-action', playerId, action })
+  navigator.vibrate?.(40)
+}
+
+function duelEndGame(): void {
+  if (!confirmEndGame.value) {
+    confirmEndGame.value = true
+    navigator.vibrate?.([80, 40, 80])
+    return
+  }
+  confirmEndGame.value = false
+  duelAct('end-game')
 }
 
 function sendSwap(a: number, b: number): void {
@@ -283,9 +306,75 @@ onUnmounted(() => {
       </section>
 
       <p v-if="state && state.phase === 'start'" class="lobby" aria-live="polite">
-        👥 Ya entraron {{ state.players.length }}
-        {{ state.players.length === 1 ? 'jugador' : 'jugadores' }}.
+        <template v-if="state.mode === 'duel'">
+          ⚔️ Duelistas: {{ state.players.length }} de 2
+          <template v-if="state.players.length >= 2">
+            · {{ state.players.map((p) => p.name).join(' contra ') }}
+          </template>
+        </template>
+        <template v-else>
+          👥 Ya entraron {{ state.players.length }}
+          {{ state.players.length === 1 ? 'jugador' : 'jugadores' }}.
+        </template>
       </p>
+
+      <section
+        v-if="state && state.mode === 'duel' && me"
+        class="duel-actions"
+        aria-label="Controles del duelo"
+      >
+        <button
+          v-if="state.phase === 'start' && state.players.length >= 2"
+          type="button"
+          class="btn btn-primary btn-big"
+          @click="duelAct('start-game')"
+        >
+          ⚔️ Empezar el duelo
+        </button>
+        <button
+          v-if="state.phase === 'playing'"
+          type="button"
+          class="btn"
+          :disabled="state.cluesShown >= state.totalClues"
+          @click="duelAct('hint')"
+        >
+          💡 Pista ({{ state.cluesShown }}/{{ state.totalClues }})
+        </button>
+        <button
+          v-if="state.phase === 'completed'"
+          type="button"
+          class="btn btn-primary btn-big"
+          @click="duelAct('reveal')"
+        >
+          👁 Revelar respuesta
+        </button>
+        <button
+          v-if="state.phase === 'revealed'"
+          type="button"
+          class="btn btn-primary btn-big"
+          @click="duelAct('next')"
+        >
+          {{ state.round >= state.totalRounds ? '🏆 Ver podio final' : '➡ Siguiente escena' }}
+        </button>
+        <button
+          v-if="state.phase === 'final' && state.players.length >= 2"
+          type="button"
+          class="btn btn-primary btn-big"
+          @click="duelAct('start-game')"
+        >
+          🔁 Revancha
+        </button>
+        <button
+          v-if="state.phase === 'playing' || state.phase === 'completed' || state.phase === 'revealed'"
+          type="button"
+          class="btn end-game"
+          :class="{ confirming: confirmEndGame }"
+          @click="duelEndGame"
+          @blur="confirmEndGame = false"
+        >
+          {{ confirmEndGame ? '¿Seguro? Toca otra vez: termina para los dos' : '🏁 Terminar juego' }}
+        </button>
+      </section>
     </template>
 
     <div class="actions">
@@ -486,6 +575,27 @@ h1 {
   font-size: 1.2rem;
   font-weight: 800;
   color: #7ee2a0;
+}
+
+.duel-actions {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1.2rem;
+}
+
+.duel-actions .btn {
+  width: 100%;
+  min-height: 3.2rem;
+  font-size: 1.1rem;
+}
+
+.duel-actions .end-game {
+  border-color: #ff8a8a;
+}
+
+.duel-actions .end-game.confirming {
+  background: rgba(220, 60, 60, 0.3);
+  color: #ffd7d7;
 }
 
 .actions {

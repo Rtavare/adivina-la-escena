@@ -35,6 +35,10 @@ escanean el mismo, escriben su nombre y entran) y el del **facilitador**
   ✓ con barra y puntos), temporizador, pistas y una vista de cómo va el
   líder. Al revelar, la respuesta salta en un modal grande y legible desde
   el fondo del salón.
+- **Duelo 1 contra 1:** modo sin facilitador para dos jugadores. Solo
+  entran dos; cualquiera empieza desde su teléfono, el tiempo arranca
+  solo, y pista/revelar/siguiente/terminar/revancha se tocan en el
+  teléfono.
 - **Facilitador:** solo él empieza el juego (los jugadores esperan en la
   sala); también inicia/pausa/reinicia el tiempo, da pistas, termina la
   ronda, revela, pasa de escena, reinicia y **termina el juego** cuando

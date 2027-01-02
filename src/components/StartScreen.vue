@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { DIFFICULTIES, type DifficultyId } from '../types'
+import { DIFFICULTIES, type DifficultyId, type GameMode } from '../types'
 
 /** Pantalla inicial: QR de entrada, cómo se juega y dificultad. */
 defineProps<{
   difficulty: DifficultyId
+  mode: GameMode
   /** Sala abierta (QR activo) y cuántos jugadores ya entraron. */
   phonesOn?: boolean
   playerCount?: number
@@ -12,6 +13,7 @@ defineProps<{
 
 const emit = defineEmits<{
   'update:difficulty': [value: DifficultyId]
+  'update:mode': [value: GameMode]
   togglePhones: []
 }>()
 </script>
@@ -21,19 +23,50 @@ const emit = defineEmits<{
     <h1 class="title">Adivina la escena</h1>
     <p class="subtitle">Rompecabezas bíblico · Sociedad de Jóvenes</p>
 
+    <fieldset class="difficulty mode-picker">
+      <legend>Modo de juego</legend>
+      <label class="option" :class="{ active: mode === 'group' }">
+        <input
+          type="radio"
+          name="mode"
+          value="group"
+          :checked="mode === 'group'"
+          @change="emit('update:mode', 'group')"
+        />
+        👥 Grupo con facilitador
+      </label>
+      <label
+        class="option"
+        :class="{ active: mode === 'duel', disabled: (playerCount ?? 0) > 2 }"
+      >
+        <input
+          type="radio"
+          name="mode"
+          value="duel"
+          :checked="mode === 'duel'"
+          :disabled="(playerCount ?? 0) > 2"
+          @change="emit('update:mode', 'duel')"
+        />
+        ⚔️ Duelo 1 contra 1 · sin facilitador
+      </label>
+    </fieldset>
+
     <button type="button" class="btn btn-phones" @click="emit('togglePhones')">
-      📱 QR para entrar + facilitador{{ phonesOn ? ' — sala abierta' : '' }}
+      {{ mode === 'duel' ? '📱 QR para los 2 duelistas' : '📱 QR para entrar + facilitador' }}{{ phonesOn ? ' — sala abierta' : '' }}
     </button>
     <p class="phones-hint">
-      <template v-if="playerCount">🎉 Ya entraron {{ playerCount }} {{ playerCount === 1 ? 'jugador' : 'jugadores' }}. ¡Que sigan llegando!</template>
+      <template v-if="mode === 'duel' && playerCount">⚔️ Duelistas dentro: {{ playerCount }} de 2{{ playerCount >= 2 ? ' — ¡listos para el duelo!' : ' — falta uno.' }}</template>
+      <template v-else-if="playerCount">🎉 Ya entraron {{ playerCount }} {{ playerCount === 1 ? 'jugador' : 'jugadores' }}. ¡Que sigan llegando!</template>
+      <template v-else-if="mode === 'duel'">Los dos escanean el mismo código y entran con su nombre. Sin facilitador: cualquiera de los dos empieza desde su teléfono.</template>
       <template v-else>Todos escanean el mismo código y entran con su nombre. El líder escanea el del facilitador.</template>
     </p>
 
     <ol class="how">
-      <li>📱 Escanea el código QR, escribe tu nombre y ¡ya estás dentro! Espera en la sala: el juego arranca cuando el facilitador dé la señal.</li>
+      <li v-if="mode === 'duel'">📱 Escanea el código QR, escribe tu nombre y ¡ya estás dentro! Cuando estén los dos duelistas, cualquiera toca <strong>Empezar el duelo</strong> en su teléfono y el tiempo arranca solo.</li>
+      <li v-else>📱 Escanea el código QR, escribe tu nombre y ¡ya estás dentro! Espera en la sala: el juego arranca cuando el facilitador dé la señal.</li>
       <li>🧩 Tu rompecabezas aparece en tu pantalla: toca dos piezas (o arrastra una) para cambiarlas de lugar. Si aciertas, la pieza se queda marcada ✓ y tu contador sigue subiendo.</li>
       <li>⏱️ Tienes 3 minutos. Cada pieza correcta vale <strong>10 puntos</strong> y terminar primero da bono extra. La tabla de posiciones se ve en la pantalla grande.</li>
-      <li>🤔 Y al final, a pensar entre todos: ¿qué escena es? ¿Quiénes aparecen? ¿Qué nos enseña?</li>
+      <li>🤔 Y al final, a pensar {{ mode === 'duel' ? 'entre los dos' : 'entre todos' }}: ¿qué escena es? ¿Quiénes aparecen? ¿Qué nos enseña?</li>
     </ol>
 
     <fieldset class="difficulty">
@@ -64,7 +97,17 @@ const emit = defineEmits<{
       Abrir la sala para que entren
     </button>
     <p v-else class="waiting" aria-live="polite">
-      <template v-if="adminConnected">
+      <template v-if="mode === 'duel'">
+        <template v-if="(playerCount ?? 0) >= 2">
+          ⚔️ ¡Los dos duelistas están dentro! Cualquiera de los dos toca
+          <strong>Empezar el duelo</strong> en su teléfono y ¡a jugar!
+        </template>
+        <template v-else>
+          ⏳ Sala abierta. Falta {{ 2 - (playerCount ?? 0) === 1 ? 'un duelista' : 'los dos duelistas' }}:
+          escaneen el código y entren con su nombre.
+        </template>
+      </template>
+      <template v-else-if="adminConnected">
         👩‍🏫 Facilitador conectado ✓ — cuando todos estén dentro, el facilitador toca
         <strong>Empezar el juego</strong> en su teléfono y ¡a jugar!
       </template>
@@ -147,6 +190,15 @@ const emit = defineEmits<{
   border-radius: 999px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.mode-picker {
+  margin-bottom: 1rem;
+}
+
+.option.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .option.active {

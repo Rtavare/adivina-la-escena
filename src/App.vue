@@ -28,6 +28,7 @@ import { useTimer } from './composables/useTimer'
 import {
   DIFFICULTIES,
   type DifficultyId,
+  type GameMode,
   type GamePhase,
   type PlayerState,
 } from './types'
@@ -47,6 +48,8 @@ const ROUND_SECONDS = 180 // 3 minutos por escena
 const controllerParams = parseControllerParams(window.location.search)
 
 const phase = ref<GamePhase>('start')
+/** group: el facilitador corre el juego. duel: 1 contra 1, sin facilitador. */
+const mode = ref<GameMode>('group')
 const roundIndex = ref(0)
 const difficultyId = ref<DifficultyId>('normal')
 const cluesShown = ref(0)
@@ -83,6 +86,7 @@ const showQrPanel = ref(false)
 const remote = useRemoteHost(handleRemoteMessage)
 
 const remoteState = computed<RemoteState>(() => ({
+  mode: mode.value,
   phase: phase.value,
   round: roundIndex.value + 1,
   totalRounds: SCENES.length,
@@ -172,6 +176,10 @@ function handleJoin(playerId: string, rawName: string): void {
     remote.reject(playerId, '🏁 El juego ya terminó. ¡Gracias por llegar!')
     return
   }
+  if (mode.value === 'duel' && players.value.length >= 2) {
+    remote.reject(playerId, '⚔️ Duelo 1 contra 1: ya hay dos duelistas en la sala.')
+    return
+  }
   // Entrar a mitad de ronda también vale: mezcla fresca y a jugar.
   players.value = [...players.value, freshPlayer(playerId, name)]
   lastMove.value = `🎉 ${name} entró al juego`
@@ -229,8 +237,35 @@ function handleRemoteMessage(message: ControllerMessage): void {
     handleSwap(message.playerId, message.a, message.b)
   } else if (message.type === 'admin') {
     handleAdminAction(message.action)
+  } else if (message.type === 'player-action') {
+    handlePlayerAction(message.playerId, message.action)
   }
   // award de enlaces viejos de equipo: ignorado.
+}
+
+/** Duelo 1 contra 1: cualquiera de los dos corre el juego desde su teléfono. */
+function handlePlayerAction(playerId: string, action: string): void {
+  if (mode.value !== 'duel') return
+  if (!players.value.some((p) => p.id === playerId)) return
+  switch (action) {
+    case 'start-game':
+      if ((phase.value === 'start' || phase.value === 'final') && players.value.length === 2) {
+        startGame()
+      }
+      break
+    case 'hint':
+      if (phase.value === 'playing') showHint()
+      break
+    case 'reveal':
+      if (phase.value === 'completed') phase.value = 'revealed'
+      break
+    case 'next':
+      if (phase.value === 'revealed') nextRound()
+      break
+    case 'end-game':
+      endGame()
+      break
+  }
 }
 
 /** El facilitador corre el juego desde su teléfono (validado por fase). */
@@ -309,6 +344,7 @@ function beginRound(): void {
   })
   timer.reset(ROUND_SECONDS)
   phase.value = 'playing'
+  if (mode.value === 'duel') timer.start()
   requestAnimationFrame(() => window.scrollTo({ top: 0 }))
 }
 
@@ -466,6 +502,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         :players="players"
         :connected-players="remote.connectedPlayers.value"
         :admin-connected="remote.adminConnected.value"
+        :duel="mode === 'duel'"
         :error="remote.error.value"
         @close="showQrPanel = false"
       />
@@ -473,6 +510,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       <StartScreen
         v-if="phase === 'start'"
         v-model:difficulty="difficultyId"
+        v-model:mode="mode"
         :phones-on="remote.enabled.value"
         :player-count="players.length"
         :admin-connected="remote.adminConnected.value"
@@ -482,7 +520,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       <template v-else-if="phase !== 'final'">
         <div class="stage">
           <p v-if="phase === 'playing'" class="banner" aria-live="polite">
-            🏁 ¡Cada quien arma su rompecabezas en su teléfono!
+            {{ mode === 'duel' ? '⚔️ ¡Duelo 1 contra 1! Cada quien arma el suyo en su teléfono' : '🏁 ¡Cada quien arma su rompecabezas en su teléfono!' }}
             <span v-if="lastMove" class="last-move">{{ lastMove }}</span>
           </p>
           <p v-else class="banner" aria-live="polite">

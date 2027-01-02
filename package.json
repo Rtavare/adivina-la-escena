@@ -1,6 +1,6 @@
 {
   "name": "adivina-la-escena",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Juego bíblico interactivo para la Sociedad de Jóvenes: arma el rompecabezas de la escena y adivina la historia, los personajes y el mensaje.",
   "private": true,
   "type": "module",

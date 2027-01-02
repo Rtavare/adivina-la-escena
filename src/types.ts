@@ -69,6 +69,8 @@ export function emptyAwards(): RoundAwards {
 }
 
 /** Fases del juego. App.vue es la máquina de estados que las orquesta. */
+export type GameMode = 'group' | 'duel'
+
 export type GamePhase = 'start' | 'playing' | 'completed' | 'revealed' | 'final'
 
 /**

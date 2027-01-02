@@ -47,6 +47,15 @@ Cómo correr el juego en la Sociedad de Jóvenes sin que se te acabe el tiempo.
 6. Toca **Siguiente escena** (en el modal, en pantalla o en tu teléfono).
    Al final de las escenas sale el podio con los puntos acumulados.
 
+## Duelo 1 contra 1 (sin facilitador)
+
+En la pantalla inicial elige **⚔️ Duelo 1 contra 1**. Los dos jugadores
+escanean el QR y entran con su nombre; un tercero no puede entrar.
+Cuando estén los dos, cualquiera toca **Empezar el duelo** en su
+teléfono y el temporizador arranca solo. Pista, revelar respuesta,
+siguiente escena y terminar el juego se controlan desde los teléfonos,
+y al final pueden pedir **Revancha**.
+
 ## Terminar el juego
 
 Cuando quieras cerrar la actividad (aunque falten escenas), toca

@@ -1,4 +1,4 @@
-import type { GamePhase, PlayerState } from '../types'
+import type { GameMode, GamePhase, PlayerState } from '../types'
 
 /**
  * Protocolo entre la pantalla principal (host) y los teléfonos.
@@ -26,6 +26,8 @@ export interface ControllerParams {
 
 /** Estado que la pantalla envía a los teléfonos en cada cambio. */
 export interface RemoteState {
+  /** group = con facilitador; duel = 1 contra 1 sin facilitador. */
+  mode: GameMode
   phase: GamePhase
   round: number
   totalRounds: number
@@ -71,12 +73,16 @@ export type AdminAction =
   | 'next'
   | 'restart'
 
+/** Acciones que un duelista puede correr desde su teléfono (modo 1 contra 1). */
+export type PlayerAction = 'start-game' | 'hint' | 'reveal' | 'next' | 'end-game'
+
 /** Mensajes del teléfono a la pantalla. */
 export type ControllerMessage =
   | { type: 'join'; playerId: string; name: string }
   | { type: 'swap'; playerId: string; a: number; b: number }
   | { type: 'hello'; team?: string }
   | { type: 'admin'; action: AdminAction }
+  | { type: 'player-action'; playerId: string; action: PlayerAction }
   // Enlace viejo de puntos por equipo: la pantalla lo ignora.
   | { type: 'award'; team: string; category: string }
 

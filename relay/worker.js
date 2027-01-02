@@ -98,7 +98,8 @@ export class Room {
       if (message.type === 'admin-state' && otherRole !== 'admin') continue
       // Movimientos y entradas de jugadores solo le importan a la pantalla.
       if (
-        (message.type === 'join' || message.type === 'swap' || message.type === 'admin') &&
+        (message.type === 'join' || message.type === 'swap' || message.type === 'admin' ||
+          message.type === 'player-action') &&
         otherRole !== 'host'
       ) {
         continue

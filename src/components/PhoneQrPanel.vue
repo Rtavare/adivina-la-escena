@@ -16,6 +16,7 @@ const props = defineProps<{
   players: PlayerState[]
   connectedPlayers: number
   adminConnected: boolean
+  duel?: boolean
   error: string
 }>()
 
@@ -40,23 +41,29 @@ watch(
 <template>
   <section class="qr-panel card" aria-label="Entrar al juego con el teléfono">
     <div class="qr-head">
-      <h2>📱 ¡Escaneen y entren a jugar!</h2>
+      <h2>{{ duel ? '⚔️ Duelo 1 contra 1' : '📱 ¡Escaneen y entren a jugar!' }}</h2>
       <button type="button" class="btn btn-ghost" @click="emit('close')">Cerrar</button>
     </div>
     <p class="qr-how">
-      Un solo código para todos: escaneas, escribes tu nombre y tu teléfono
-      se convierte en tu rompecabezas. ¡Cada quien arma el suyo!
+      <template v-if="duel">
+        Los dos duelistas escanean este código y entran con su nombre. Sin
+        facilitador: cuando estén los dos, cualquiera empieza desde su teléfono.
+      </template>
+      <template v-else>
+        Un solo código para todos: escaneas, escribes tu nombre y tu teléfono
+        se convierte en tu rompecabezas. ¡Cada quien arma el suyo!
+      </template>
     </p>
     <p v-if="error" class="qr-error" role="alert">{{ error }}</p>
 
-    <div class="qr-row">
+    <div class="qr-row" :class="{ single: duel }">
       <figure class="players-qr">
         <img v-if="qr" :src="qr" alt="Código QR para entrar al juego" />
         <figcaption>
           🙋 Jugadores · Código de sala: <strong>{{ roomCode }}</strong>
         </figcaption>
       </figure>
-      <figure class="admin-qr">
+      <figure v-if="!duel" class="admin-qr">
         <img v-if="adminQr" :src="adminQr" alt="Código QR del facilitador" />
         <figcaption>
           🎛️ Facilitador
@@ -69,7 +76,11 @@ watch(
     </div>
 
     <p class="joined-count" aria-live="polite">
-      <template v-if="players.length > 0">
+      <template v-if="duel">
+        ⚔️ Duelistas dentro: {{ players.length }} de 2
+        <span class="connected">· {{ connectedPlayers }} conectados ahora</span>
+      </template>
+      <template v-else-if="players.length > 0">
         🎉 {{ players.length }} {{ players.length === 1 ? 'jugador dentro' : 'jugadores dentro' }}
         <span class="connected">· {{ connectedPlayers }} conectados ahora</span>
       </template>
@@ -113,6 +124,11 @@ watch(
 .qr-error {
   color: #ffb3b3;
   font-weight: 800;
+}
+
+.qr-row.single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 560px;
 }
 
 .qr-row {
