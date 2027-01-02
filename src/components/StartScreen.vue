@@ -7,11 +7,11 @@ defineProps<{
   /** Sala abierta (QR activo) y cuántos jugadores ya entraron. */
   phonesOn?: boolean
   playerCount?: number
+  adminConnected?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:difficulty': [value: DifficultyId]
-  start: []
   togglePhones: []
 }>()
 </script>
@@ -30,7 +30,7 @@ const emit = defineEmits<{
     </p>
 
     <ol class="how">
-      <li>📱 Escanea el código QR, escribe tu nombre y ¡ya estás dentro! Cada quien juega desde su teléfono.</li>
+      <li>📱 Escanea el código QR, escribe tu nombre y ¡ya estás dentro! Espera en la sala: el juego arranca cuando el facilitador dé la señal.</li>
       <li>🧩 Tu rompecabezas aparece en tu pantalla: toca dos piezas (o arrastra una) para cambiarlas de lugar. Si aciertas, la pieza se queda marcada ✓ y tu contador sigue subiendo.</li>
       <li>⏱️ Tienes 3 minutos. Cada pieza correcta vale <strong>10 puntos</strong> y terminar primero da bono extra. La tabla de posiciones se ve en la pantalla grande.</li>
       <li>🤔 Y al final, a pensar entre todos: ¿qué escena es? ¿Quiénes aparecen? ¿Qué nos enseña?</li>
@@ -55,9 +55,24 @@ const emit = defineEmits<{
       </label>
     </fieldset>
 
-    <button type="button" class="btn btn-primary btn-big" @click="emit('start')">
-      Empezar el juego
+    <button
+      v-if="!phonesOn"
+      type="button"
+      class="btn btn-primary btn-big"
+      @click="emit('togglePhones')"
+    >
+      Abrir la sala para que entren
     </button>
+    <p v-else class="waiting" aria-live="polite">
+      <template v-if="adminConnected">
+        👩‍🏫 Facilitador conectado ✓ — cuando todos estén dentro, el facilitador toca
+        <strong>Empezar el juego</strong> en su teléfono y ¡a jugar!
+      </template>
+      <template v-else>
+        ⏳ Sala abierta. Los jugadores ya pueden entrar; falta que el facilitador
+        escanee su código para dar la señal de inicio.
+      </template>
+    </p>
   </section>
 </template>
 
@@ -192,5 +207,19 @@ const emit = defineEmits<{
     padding: 0.7rem 2.6rem;
     min-height: 3.2rem;
   }
+}
+</style>
+
+<style scoped>
+.waiting {
+  margin: 1.2rem auto 0;
+  max-width: 640px;
+  padding: 1rem 1.2rem;
+  border: 3px dashed var(--gold);
+  border-radius: var(--radius);
+  background: rgba(245, 179, 1, 0.1);
+  font-size: clamp(1.05rem, 2.6vw, 1.3rem);
+  font-weight: 800;
+  line-height: 1.5;
 }
 </style>

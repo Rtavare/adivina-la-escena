@@ -443,7 +443,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         v-model:difficulty="difficultyId"
         :phones-on="remote.enabled.value"
         :player-count="players.length"
-        @start="startGame"
+        :admin-connected="remote.adminConnected.value"
         @toggle-phones="togglePhones"
       />
 
