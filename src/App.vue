@@ -744,7 +744,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   max-height: 94dvh;
   overflow-y: auto;
   text-align: center;
-  padding: clamp(1.2rem, 4vh, 2.6rem) clamp(1.2rem, 4vw, 3rem);
+  padding: clamp(1rem, 3vh, 2rem) clamp(1.2rem, 4vw, 3rem);
   border-radius: calc(var(--radius) + 10px);
   border: 4px solid var(--gold);
   background: linear-gradient(180deg, var(--navy-700), var(--navy-900));
@@ -770,6 +770,15 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   }
 }
 
+@media (max-width: 700px) {
+  .reveal-image {
+    max-height: 24dvh;
+  }
+  .reveal-modal {
+    padding: 1rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .reveal-modal {
     animation: none;
@@ -787,7 +796,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 .reveal-image {
   width: min(640px, 88vw);
-  max-height: 34dvh;
+  max-height: 25dvh;
   object-fit: cover;
   border-radius: var(--radius);
   border: 3px solid var(--gold);
@@ -796,14 +805,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 .reveal-title {
   margin: 0.7rem 0 0.2rem;
-  font-size: clamp(2.6rem, 9vh, 5.2rem);
+  font-size: clamp(1.9rem, min(7.5vh, 11vw), 4.6rem);
   line-height: 1.05;
   color: var(--gold-light);
 }
 
 .reveal-reference {
   margin: 0 0 1rem;
-  font-size: clamp(1.5rem, 4.6vh, 2.6rem);
+  font-size: clamp(1.25rem, min(4.6vh, 7vw), 2.6rem);
   font-weight: 900;
   color: #7db4ff;
 }
@@ -811,7 +820,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 .reveal-line {
   margin: 0.45rem auto;
   max-width: 900px;
-  font-size: clamp(1.3rem, 4vh, 2.2rem);
+  font-size: clamp(1.05rem, min(4vh, 5.5vw), 2.2rem);
   line-height: 1.45;
   font-weight: 700;
 }
