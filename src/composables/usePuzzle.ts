@@ -1,5 +1,7 @@
 import { computed, ref } from 'vue'
 
+import { correctCountOf, shuffledPieces } from '../game/players'
+
 /**
  * Lógica del rompecabezas, separada de la vista.
  *
@@ -19,9 +21,7 @@ export function usePuzzle(initialCols: number, initialRows: number) {
   const selected = ref<number | null>(null)
 
   const total = computed(() => cols.value * rows.value)
-  const correctCount = computed(
-    () => pieces.value.filter((piece, pos) => piece === pos).length,
-  )
+  const correctCount = computed(() => correctCountOf(pieces.value))
   const isComplete = computed(
     () => total.value > 0 && correctCount.value === total.value,
   )
@@ -30,19 +30,9 @@ export function usePuzzle(initialCols: number, initialRows: number) {
     return pieces.value[pos] === pos
   }
 
-  /** Baraja hasta que casi ninguna pieza nazca en su lugar (máx. 1). */
+  /** Baraja sin piezas en su lugar: el contador ✓ arranca en 0. */
   function shuffle(): void {
-    const n = total.value
-    let next: number[] = []
-    do {
-      next = Array.from({ length: n }, (_, i) => i)
-      // Fisher-Yates
-      for (let i = n - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1))
-        ;[next[i], next[j]] = [next[j]!, next[i]!]
-      }
-    } while (next.filter((piece, pos) => piece === pos).length > 1)
-    pieces.value = next
+    pieces.value = shuffledPieces(total.value)
     selected.value = null
   }
 

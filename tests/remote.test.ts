@@ -1,39 +1,50 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  controllerUrl,
-  hostPeerId,
+  adminUrl,
+  joinUrl,
   makeRoomCode,
-  otherTeam,
   parseControllerParams,
 } from '../src/remote/protocol'
 
-describe('protocolo de control por teléfono', () => {
+describe('protocolo de jugadores por teléfono', () => {
   it('genera códigos de sala legibles de 8 caracteres', () => {
     for (let i = 0; i < 50; i++) {
       expect(makeRoomCode()).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/)
     }
   })
 
-  it('construye la URL del control de cada equipo', () => {
-    expect(controllerUrl('https://rtavare.github.io', '/adivina-la-escena/', 'K7PX2A', 'azul')).toBe(
-      'https://rtavare.github.io/adivina-la-escena/?control=K7PX2A&team=azul',
+  it('construye la URL del único QR de entrada', () => {
+    expect(joinUrl('https://rtavare.github.io', '/adivina-la-escena/', 'K7PX2A9B')).toBe(
+      'https://rtavare.github.io/adivina-la-escena/?join=K7PX2A9B',
     )
   })
 
-  it('lee los parámetros del teléfono y rechaza la pantalla normal', () => {
-    expect(parseControllerParams('?control=k7px2a&team=dorado')).toEqual({
-      roomCode: 'K7PX2A',
-      team: 'dorado',
+  it('lee el QR de jugador y rechaza la pantalla normal', () => {
+    expect(parseControllerParams('?join=k7px2a9b')).toEqual({
+      roomCode: 'K7PX2A9B',
+      role: 'player',
     })
     expect(parseControllerParams('')).toBeNull()
-    expect(parseControllerParams('?control=K7PX2A')).toBeNull()
-    expect(parseControllerParams('?control=K7PX2A&team=verde')).toBeNull()
+    expect(parseControllerParams('?join=')).toBeNull()
   })
 
-  it('deriva el ID del host y alterna equipos', () => {
-    expect(hostPeerId('K7PX2A')).toBe('adivina-la-escena-k7px2a-host')
-    expect(otherTeam('azul')).toBe('dorado')
-    expect(otherTeam('dorado')).toBe('azul')
+  it('construye la URL del QR del facilitador', () => {
+    expect(adminUrl('https://rtavare.github.io', '/adivina-la-escena/', 'K7PX2A9B')).toBe(
+      'https://rtavare.github.io/adivina-la-escena/?control=K7PX2A9B&team=admin',
+    )
+  })
+
+  it('enlaces viejos: equipo entra como jugador', () => {
+    expect(parseControllerParams('?control=K7PX2A9B&team=admin')).toEqual({
+      roomCode: 'K7PX2A9B',
+      role: 'admin',
+    })
+    expect(parseControllerParams('?control=K7PX2A9B&team=azul')).toEqual({
+      roomCode: 'K7PX2A9B',
+      role: 'player',
+    })
+    expect(parseControllerParams('?control=K7PX2A9B&team=verde')).toBeNull()
+    expect(parseControllerParams('?control=K7PX2A9B')).toBeNull()
   })
 })

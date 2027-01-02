@@ -6,60 +6,47 @@
 [![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-en%20vivo-222222?logo=githubpages&logoColor=white)](https://rtavare.github.io/adivina-la-escena/)
 
 Juego bíblico interactivo en español para la **Sociedad de Jóvenes Adventistas**,
-pensado para correr en pantalla grande (proyector o TV) y también en el teléfono.
-Cada ronda es una ilustración de una escena bíblica cortada en piezas de
-rompecabezas: los jóvenes la arman en pantalla y luego adivinan la historia,
-los personajes y el mensaje.
+estilo Kahoot: la pantalla grande (proyector o TV) muestra un QR, cada joven
+entra desde su teléfono con su nombre y arma **su propio rompecabezas** de una
+escena bíblica mientras la tabla de posiciones se mueve en vivo. Al final se
+adivina la historia, los personajes y el mensaje.
 
 **▶ Jugar en línea: https://rtavare.github.io/adivina-la-escena/**
 
 ## Cómo se juega
 
-Dos equipos (Equipo Azul y Equipo Dorado, nombres editables) compiten en
-6 rondas. En cada ronda las piezas aparecen mezcladas; se arman arrastrando
-con el mouse o el dedo, o tocando dos piezas para intercambiarlas. Las piezas
-que caen en su lugar correcto se bloquean con un borde dorado y una marca ✓.
+Cada jugador juega **individual**, desde su teléfono, en 6 escenas. La
+pantalla grande muestra **dos QR**: el grande de **jugadores** (todos
+escanean el mismo, escriben su nombre y entran) y el del **facilitador**
+(solo para el líder, que corre el juego desde su teléfono y ve la respuesta).
 
-Al completar la escena, los equipos responden en voz alta:
-
-| Pregunta | Puntos |
-| --- | ---: |
-| ¿Qué escena es? | 100 |
-| ¿Quiénes son los personajes? | 50 |
-| ¿Cuál es el mensaje? | 50 |
-
-El líder controla el juego desde la misma pantalla: temporizador de 3 minutos
-por escena, pistas de texto una por una, vista previa de la imagen completa
-(mantener presionado), botón para completar el rompecabezas si se acaba el
-tiempo, revelar la respuesta con su referencia bíblica y asignar o quitar
-puntos por equipo. Al final se anuncia el equipo ganador.
+- **Jugador:** su rompecabezas completo vive en su teléfono. Toca dos piezas
+  (o arrastra una) para intercambiarlas; cada pieza correcta se bloquea con
+  ✓, su contador sigue subiendo y el teléfono vibra largo al acertar
+  (Android; iPhone no permite vibración web). Si se desconecta, vuelve como
+  el mismo jugador con su tablero y sus puntos.
+- **Puntos:** **+10** por pieza correcta; al completar, bono de **+50** más
+  1 punto por segundo restante (tope 90). Los puntos se acumulan entre
+  escenas y al final hay podio.
+- **Ronda:** 3 minutos por escena. Termina al acabarse el tiempo, cuando el
+  líder toca **Terminar ronda** o cuando todos completaron. Gana quien más
+  piezas correctas colocó.
+- **Pantalla grande:** tabla de posiciones en vivo (lugar, nombre, contador
+  ✓ con barra y puntos), temporizador, pistas y una vista de cómo va el
+  líder. Al revelar, la respuesta salta en un modal grande y legible desde
+  el fondo del salón.
+- **Facilitador:** empezar, iniciar/pausar/reiniciar el tiempo, pistas,
+  terminar ronda, revelar, siguiente escena y reiniciar — viendo la
+  respuesta solo él (el relay entrega ese estado solo a su teléfono).
 
 **Dificultades:** Fácil 3×3 (9 piezas) · Normal 4×3 (12 piezas) ·
-Difícil 4×4 (16 piezas).
-
-### 📱 QR en vivo: dos equipos + facilitador
-
-Toca **📱 Teléfonos** en la barra superior y la pantalla muestra **tres
-códigos QR**: uno por equipo y uno para el **facilitador (admin)**. El panel
-registra en vivo qué dispositivos ya escanearon y están conectados.
-
-- **Equipos (carrera, sin turnos):** un solo rompecabezas grande en la
-  pantalla; cada teléfono muestra la cuadrícula de **números** y tocar dos
-  números intercambia esas piezas en el tablero grande. Ambos equipos
-  juegan a la vez dentro de los 3 minutos; cada pieza correcta se marca ✓
-  en el teléfono y en pantalla con el color del equipo que la colocó, y
-  gana quien más piezas correctas coloque (100 puntos automáticos). El
-  teléfono vibra corto al seleccionar un número y largo al acertar
-  (Android; iPhone no permite vibración web).
-- **Facilitador:** su teléfono corre el juego sin tocar la computadora del
-  proyector — empezar, iniciar/pausar el tiempo, pistas, mezclar, completar,
-  revelar la respuesta, siguiente escena y asignar puntos. También ve la
-  respuesta de la escena (solo él).
+Difícil 4×4 (16 piezas). Cada jugador recibe una mezcla distinta, sin
+ninguna pieza en su lugar: todos arrancan con el contador en 0.
 
 La conexión usa un relay propio en Cloudflare Workers (Durable Object por
 sala, código en [`relay/`](relay/)); cada pantalla genera un código de sala
-aleatorio de 8 caracteres y no se guardan datos del juego. Si un teléfono
-falla, el tablero también se puede jugar tocando la pantalla.
+aleatorio de 8 caracteres y no se guardan datos del juego. Entrar a mitad
+de ronda también vale: mezcla fresca y a jugar.
 
 **Atajos de teclado:** `Espacio` = temporizador · `R` = revelar respuesta ·
 `N` = siguiente escena. También incluye botones de pantalla completa y modo
@@ -100,32 +87,39 @@ Bootstrap ni Tailwind: CSS propio con variables de tema azul marino/dorado.
 src/
   App.vue                  Orquestador: máquina de fases del juego
                            (inicio → jugando → completada → revelada → final)
-  types.ts                 Tipos compartidos (Scene, Team, Difficulty…)
+  types.ts                 Tipos compartidos (Scene, PlayerState, Difficulty…)
   data/
     scenes.ts              Las 6 escenas: respuesta, referencia y pistas
     sceneImages.ts         Ilustraciones incrustadas como data URI (ver nota)
+  game/
+    players.ts             Lógica pura individual: barajar sin piezas en su
+                           lugar, puntos, bonos y tabla de posiciones
   composables/
     usePuzzle.ts           Lógica del rompecabezas (barajar, intercambiar,
                            bloquear piezas correctas, progreso)
     useTimer.ts            Cuenta regresiva de 3 minutos
     useRemoteHost.ts       Sala del relay: presencia y mensajes de los teléfonos
   components/
-    StartScreen.vue        Nombres de equipo y dificultad
+    StartScreen.vue        QR de entrada, instrucciones y dificultad
     PuzzleBoard.vue        Tablero: piezas con background-position,
                            arrastrar (Pointer Events) y tocar para intercambiar
-    Scoreboard.vue         Marcador y progreso de rondas
+    Leaderboard.vue        Tabla de posiciones en vivo (pantalla y teléfonos)
+    Scoreboard.vue         Ronda, jugadores dentro y líder actual
     GameTimer.vue          Temporizador visible y controles
-    AnswerPanel.vue        Preguntas, respuesta y asignación de puntos
-    FinalScreen.vue        Ganador, marcador final y jugar otra vez
-    PhoneQrPanel.vue       Los tres QR: dos equipos + facilitador
-    PhoneController.vue    Control del equipo: cuadrícula numerada
-    AdminController.vue    Control del facilitador
+    FinalScreen.vue        Podio final y jugar otra vez
+    PhoneQrPanel.vue       QR de jugadores + QR del facilitador y quién entró
+    PhoneController.vue    Teléfono del jugador: nombre, su rompecabezas,
+                           contador ✓, puntos y su lugar
+    AdminController.vue    Teléfono del facilitador: corre el juego y ve
+                           la respuesta y la tabla
   remote/
     protocol.ts            Mensajes pantalla ↔ teléfonos y código de sala
   assets/
     main.css               Tema global (variables, botones, tarjetas)
 tests/
   usePuzzle.test.ts        Pruebas de la lógica del rompecabezas
+  players.test.ts          Puntos, bonos y tabla de posiciones
+  remote.test.ts           QR de entrada, facilitador y código de sala
 docs/
   guia-del-lider.md        Cómo correr el juego en la Sociedad de Jóvenes
 ```

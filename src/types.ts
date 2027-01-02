@@ -70,3 +70,26 @@ export function emptyAwards(): RoundAwards {
 
 /** Fases del juego. App.vue es la máquina de estados que las orquesta. */
 export type GamePhase = 'start' | 'playing' | 'completed' | 'revealed' | 'final'
+
+/**
+ * Un jugador individual (modo estilo Kahoot): cada teléfono es un jugador
+ * con su propio rompecabezas, su contador ✓ y sus puntos acumulados.
+ */
+export interface PlayerState {
+  id: string
+  name: string
+  /** Su tablero: pieces[pos] = pieza que está en esa posición. */
+  pieces: number[]
+  /** Piezas correctas en esta ronda: el contador ✓ que sigue subiendo. */
+  correctCount: number
+  /** Puntos acumulados en todo el juego. */
+  score: number
+  /** Puntos ganados en la ronda actual. */
+  roundScore: number
+  /** Piezas correctas acumuladas en todas las rondas. */
+  totalCorrect: number
+  /** Ya completó su rompecabezas en esta ronda. */
+  finished: boolean
+  /** Orden en que terminó (1 = primero); null si aún no termina. */
+  finishOrder: number | null
+}

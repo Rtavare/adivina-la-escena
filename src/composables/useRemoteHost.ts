@@ -1,34 +1,32 @@
 import { ref } from 'vue'
 
-import type { TeamId } from '../types'
 import {
   makeRoomCode,
   type ControllerMessage,
-  type ControllerRole,
   type RemoteState,
 } from '../remote/protocol'
 import { roomSocket } from '../remote/relay'
 
 /**
- * Lado pantalla del control por teléfono.
+ * Lado pantalla de la sala de jugadores.
  *
  * Al activarse crea una sala con código aleatorio de 8 caracteres y se
- * conecta al relay (Cloudflare Worker): la presencia registra qué
- * teléfono ya escaneó su QR y está conectado, y los movimientos de los
- * equipos y del facilitador llegan por WebSocket.
+ * conecta al relay (Cloudflare Worker): la presencia cuenta cuántos
+ * teléfonos de jugadores están conectados, y los mensajes de entrada
+ * (join) y movimientos (swap) llegan por WebSocket.
  */
 export function useRemoteHost(onMessage: (message: ControllerMessage) => void) {
   const enabled = ref(false)
   const roomCode = ref('')
   const error = ref('')
-  const connected = ref<Record<ControllerRole, boolean>>({
-    azul: false,
-    dorado: false,
-    admin: false,
-  })
+  /** Teléfonos de jugadores conectados ahora mismo (presencia del relay). */
+  const connectedPlayers = ref(0)
+  /** El teléfono del facilitador está conectado. */
+  const adminConnected = ref(false)
 
   let socket: WebSocket | null = null
   let latestState: RemoteState | null = null
+  let latestAdminState: RemoteState | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 
   function start(): Promise<void> {
@@ -47,25 +45,27 @@ export function useRemoteHost(onMessage: (message: ControllerMessage) => void) {
 
     ws.onopen = () => {
       error.value = ''
-      if (latestState) sendState(latestState)
+      sendLatest()
     }
 
     ws.onmessage = (event) => {
-      let message: { type?: string; connected?: Record<ControllerRole, boolean> }
+      let message: { type?: string; connected?: { players?: number; admin?: boolean } }
       try {
         message = JSON.parse(String(event.data))
       } catch {
         return
       }
       if (message.type === 'presence' && message.connected) {
-        connected.value = message.connected
+        connectedPlayers.value = message.connected.players ?? 0
+        adminConnected.value = message.connected.admin ?? false
       } else if (message.type === 'room-taken') {
         // Otra pantalla ya usa este código: genera uno nuevo y reconecta.
         roomCode.value = makeRoomCode()
-        connected.value = { azul: false, dorado: false, admin: false }
+        connectedPlayers.value = 0
+        adminConnected.value = false
         connect()
       } else if (message.type === 'hello') {
-        if (latestState) sendState(latestState)
+        sendLatest()
       } else if (message.type) {
         onMessage(message as ControllerMessage)
       }
@@ -74,7 +74,8 @@ export function useRemoteHost(onMessage: (message: ControllerMessage) => void) {
     ws.onclose = (event) => {
       if (!enabled.value || socket !== ws || event.code === 4001) return
       error.value = 'Se perdió la conexión de teléfonos. Reconectando…'
-      connected.value = { azul: false, dorado: false, admin: false }
+      connectedPlayers.value = 0
+      adminConnected.value = false
       reconnectTimer = setTimeout(connect, 2000)
     }
     ws.onerror = () => ws.close()
@@ -86,28 +87,45 @@ export function useRemoteHost(onMessage: (message: ControllerMessage) => void) {
     socket?.close()
     socket = null
     roomCode.value = ''
-    connected.value = { azul: false, dorado: false, admin: false }
+    connectedPlayers.value = 0
+    adminConnected.value = false
   }
 
-  function sendState(state: RemoteState): void {
-    if (socket?.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify({ type: 'state', state }))
+  function sendLatest(): void {
+    if (socket?.readyState !== WebSocket.OPEN) return
+    if (latestState) {
+      socket.send(JSON.stringify({ type: 'state', state: latestState }))
+    }
+    if (latestAdminState) {
+      // Con la respuesta: el relay lo entrega solo al facilitador.
+      socket.send(JSON.stringify({ type: 'admin-state', state: latestAdminState }))
     }
   }
 
   /** Guarda el estado más reciente y lo empuja a los teléfonos. */
-  function broadcast(state: RemoteState): void {
+  function broadcast(state: RemoteState, adminState: RemoteState): void {
     latestState = state
-    if (enabled.value) sendState(state)
+    latestAdminState = adminState
+    if (enabled.value) sendLatest()
   }
 
-  function reject(team: TeamId, reason: string): void {
+  function reject(playerId: string, reason: string): void {
     if (socket?.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify({ type: 'rejected', team, reason }))
+      socket.send(JSON.stringify({ type: 'rejected', playerId, reason }))
     }
   }
 
-  return { enabled, roomCode, error, connected, start, stop, broadcast, reject }
+  return {
+    enabled,
+    roomCode,
+    error,
+    connectedPlayers,
+    adminConnected,
+    start,
+    stop,
+    broadcast,
+    reject,
+  }
 }
 
 export type UseRemoteHost = ReturnType<typeof useRemoteHost>

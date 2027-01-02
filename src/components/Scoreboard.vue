@@ -1,12 +1,19 @@
 <script setup lang="ts">
-import type { Team } from '../types'
+import { computed } from 'vue'
 
-/** Marcador y progreso de rondas. Siempre visible durante el juego. */
-defineProps<{
-  teams: Team[]
+import { rankFinal } from '../game/players'
+import type { PlayerState } from '../types'
+
+/** Progreso de rondas, jugadores dentro y líder actual. */
+const props = defineProps<{
+  players: PlayerState[]
   round: number // 1-based
   totalRounds: number
 }>()
+
+const leader = computed(() =>
+  props.players.length > 0 ? rankFinal(props.players)[0]! : null,
+)
 </script>
 
 <template>
@@ -23,14 +30,12 @@ defineProps<{
       </span>
     </div>
 
-    <div
-      v-for="team in teams"
-      :key="team.id"
-      class="chip"
-      :class="team.id"
-    >
-      <span class="team-name">{{ team.name }}</span>
-      <span class="points">{{ team.score }}</span>
+    <div class="chip players">
+      <span>📱 {{ players.length }} {{ players.length === 1 ? 'jugador' : 'jugadores' }}</span>
+    </div>
+    <div v-if="leader && leader.score > 0" class="chip leader">
+      <span>👑 {{ leader.name }}</span>
+      <span class="points">{{ leader.score }}</span>
     </div>
   </div>
 </template>
@@ -84,11 +89,11 @@ defineProps<{
   min-height: 2.6rem;
 }
 
-.chip.azul {
+.chip.players {
   background: var(--blue-dark);
 }
 
-.chip.dorado {
+.chip.leader {
   background: var(--gold-dark);
 }
 

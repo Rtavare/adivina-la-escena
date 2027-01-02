@@ -2,78 +2,88 @@
 import { ref, watch } from 'vue'
 import QRCode from 'qrcode'
 
-import type { Team } from '../types'
-import type { ControllerRole } from '../remote/protocol'
-import { controllerUrl } from '../remote/protocol'
+import type { PlayerState } from '../types'
+import { adminUrl, joinUrl } from '../remote/protocol'
 
 /**
- * Panel con los dos QR: cada equipo escanea el suyo y su teléfono se
- * convierte en su control. Los números del teléfono corresponden a las
- * posiciones numeradas del rompecabezas en pantalla.
+ * Panel de entrada: QR grande de jugadores (todos escanean el mismo,
+ * escriben su nombre y entran) y QR del facilitador, solo para el
+ * líder. Aquí se ven en vivo los que ya entraron (chips), cuántos
+ * teléfonos están conectados y si el facilitador ya está dentro.
  */
 const props = defineProps<{
   roomCode: string
-  connected: Record<ControllerRole, boolean>
-  teams: Team[]
+  players: PlayerState[]
+  connectedPlayers: number
+  adminConnected: boolean
   error: string
 }>()
 
 const emit = defineEmits<{ close: [] }>()
 
-const qr = ref<Record<ControllerRole, string>>({ azul: '', dorado: '', admin: '' })
+const qr = ref('')
+const adminQr = ref('')
 
 watch(
   () => props.roomCode,
   async (code) => {
     if (!code) return
-    for (const team of ['azul', 'dorado', 'admin'] as ControllerRole[]) {
-      const url = controllerUrl(window.location.origin, window.location.pathname, code, team)
-      qr.value[team] = await QRCode.toDataURL(url, { width: 320, margin: 1 })
-    }
+    const url = joinUrl(window.location.origin, window.location.pathname, code)
+    qr.value = await QRCode.toDataURL(url, { width: 480, margin: 1 })
+    const admin = adminUrl(window.location.origin, window.location.pathname, code)
+    adminQr.value = await QRCode.toDataURL(admin, { width: 320, margin: 1 })
   },
   { immediate: true },
 )
-
-function teamName(id: ControllerRole): string {
-  if (id === 'admin') return '🎛️ Facilitador (admin)'
-  return props.teams.find((t) => t.id === id)?.name ?? id
-}
 </script>
 
 <template>
-  <section class="qr-panel card" aria-label="Conectar teléfonos por equipo">
+  <section class="qr-panel card" aria-label="Entrar al juego con el teléfono">
     <div class="qr-head">
-      <h2>📱 Teléfonos: un código por equipo</h2>
+      <h2>📱 ¡Escaneen y entren a jugar!</h2>
       <button type="button" class="btn btn-ghost" @click="emit('close')">Cerrar</button>
     </div>
     <p class="qr-how">
-      Cada equipo escanea <strong>su</strong> código: tocan dos números en el teléfono y
-      esas piezas cambian de lugar en la pantalla grande. ¡A ver quién coloca más piezas
-      correctas en 3 minutos!
+      Un solo código para todos: escaneas, escribes tu nombre y tu teléfono
+      se convierte en tu rompecabezas. ¡Cada quien arma el suyo!
     </p>
     <p v-if="error" class="qr-error" role="alert">{{ error }}</p>
 
-    <div class="qr-grid">
-      <figure v-for="team in (['azul', 'dorado'] as ControllerRole[])" :key="team" :class="team">
-        <img v-if="qr[team]" :src="qr[team]" :alt="`Código QR para ${teamName(team)}`" />
+    <div class="qr-row">
+      <figure class="players-qr">
+        <img v-if="qr" :src="qr" alt="Código QR para entrar al juego" />
         <figcaption>
-          <strong>{{ teamName(team) }}</strong>
-          <span class="status" :class="{ on: connected[team] }">
-            {{ connected[team] ? '● Teléfono conectado' : '○ Esperando escaneo…' }}
+          🙋 Jugadores · Código de sala: <strong>{{ roomCode }}</strong>
+        </figcaption>
+      </figure>
+      <figure class="admin-qr">
+        <img v-if="adminQr" :src="adminQr" alt="Código QR del facilitador" />
+        <figcaption>
+          🎛️ Facilitador
+          <span class="admin-note">solo para el líder</span>
+          <span class="status" :class="{ on: adminConnected }">
+            {{ adminConnected ? '● Facilitador conectado ✓' : '○ Esperando al facilitador…' }}
           </span>
         </figcaption>
       </figure>
     </div>
 
-    <p class="qr-code">
-      Código de sala: <strong>{{ roomCode }}</strong>
+    <p class="joined-count" aria-live="polite">
+      <template v-if="players.length > 0">
+        🎉 {{ players.length }} {{ players.length === 1 ? 'jugador dentro' : 'jugadores dentro' }}
+        <span class="connected">· {{ connectedPlayers }} conectados ahora</span>
+      </template>
+      <template v-else>Esperando a los primeros jugadores…</template>
     </p>
+    <ul v-if="players.length > 0" class="chips" aria-label="Jugadores que ya entraron">
+      <li v-for="player in players" :key="player.id" class="chip">● {{ player.name }}</li>
+    </ul>
   </section>
 </template>
 
 <style scoped>
 .qr-panel {
-  max-width: 980px;
+  max-width: 1180px;
   margin: 1rem auto;
   text-align: center;
 }
@@ -88,13 +98,13 @@ function teamName(id: ControllerRole): string {
 .qr-head h2 {
   margin: 0;
   color: var(--gold-light);
-  font-size: clamp(1.4rem, 3.5vw, 2rem);
+  font-size: clamp(1.5rem, 3.8vw, 2.3rem);
 }
 
 .qr-how {
   max-width: 680px;
-  margin: 0.6rem auto 1.2rem;
-  font-size: clamp(1rem, 2.4vw, 1.15rem);
+  margin: 0.6rem auto 1.1rem;
+  font-size: clamp(1.05rem, 2.6vw, 1.3rem);
   line-height: 1.55;
   color: var(--muted);
   font-weight: 600;
@@ -105,62 +115,56 @@ function teamName(id: ControllerRole): string {
   font-weight: 800;
 }
 
-.qr-grid {
+.qr-row {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1rem;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 1.1rem;
+  align-items: stretch;
+  max-width: 980px;
+  margin-inline: auto;
 }
 
-@media (max-width: 900px) {
-  .qr-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 560px) {
-  .qr-grid {
+@media (max-width: 760px) {
+  .qr-row {
     grid-template-columns: 1fr;
   }
 }
 
 figure {
   margin: 0;
-  padding: 1rem;
+  padding: 1.1rem;
   border-radius: var(--radius);
   background: rgba(255, 255, 255, 0.06);
-  border: 3px solid var(--line);
+  border: 3px solid var(--gold);
 }
 
-figure.azul {
-  border-color: var(--blue);
+figure.players-qr img {
+  width: min(100%, 440px);
 }
 
-figure.dorado {
-  border-color: var(--gold);
-}
-
-figure.admin {
+figure.admin-qr {
   border-color: #7ee2a0;
-  background: rgba(126, 226, 160, 0.08);
+  background: rgba(126, 226, 160, 0.07);
 }
 
-figure img {
+figure.admin-qr img {
   width: min(100%, 300px);
   aspect-ratio: 1;
   border-radius: 10px;
   background: #fff;
 }
 
-figcaption {
-  display: grid;
-  gap: 0.25rem;
-  margin-top: 0.7rem;
-  font-size: 1.25rem;
+.admin-note {
+  display: block;
+  font-size: 0.85em;
+  color: #7ee2a0;
 }
 
 .status {
-  font-size: 1rem;
-  font-weight: 700;
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.95em;
+  font-weight: 800;
   color: var(--muted);
 }
 
@@ -168,26 +172,71 @@ figcaption {
   color: #7ee2a0;
 }
 
-.qr-code {
-  margin: 1rem 0 0;
-  font-size: 1.1rem;
-  color: var(--muted);
+figure img {
+  aspect-ratio: 1;
+  border-radius: 10px;
+  background: #fff;
+}
+
+figcaption {
+  margin-top: 0.7rem;
+  font-size: 1.25rem;
   font-weight: 700;
+  color: var(--muted);
   letter-spacing: 0.06em;
 }
 
-.qr-code strong {
+figcaption strong {
   color: var(--gold-light);
 }
 
-/* Pantalla de 100": QR grandes para escanear desde las sillas. */
+.joined-count {
+  margin: 1.1rem 0 0.6rem;
+  font-size: clamp(1.15rem, 3vw, 1.5rem);
+  font-weight: 900;
+  color: #7ee2a0;
+}
+
+.joined-count .connected {
+  color: var(--muted);
+  font-size: 0.8em;
+}
+
+.chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.chip {
+  padding: 0.4rem 0.95rem;
+  border-radius: 999px;
+  border: 2px solid rgba(126, 226, 160, 0.55);
+  background: rgba(126, 226, 160, 0.12);
+  font-weight: 800;
+  font-size: 1.1rem;
+}
+
+/* Pantalla de 100": QR enorme para escanear desde las sillas. */
 @media (min-width: 1400px) {
   .qr-panel {
-    max-width: 1500px;
+    max-width: 1300px;
   }
 
-  figure img {
-    width: min(100%, 460px);
+  .qr-row {
+    max-width: 1180px;
+  }
+
+  figure.players-qr img {
+    width: min(100%, 540px);
+  }
+
+  figure.admin-qr img {
+    width: min(100%, 380px);
   }
 }
 </style>

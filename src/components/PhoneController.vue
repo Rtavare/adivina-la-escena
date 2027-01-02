@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
-import type { TeamId } from '../types'
+import Leaderboard from './Leaderboard.vue'
+import PuzzleBoard from './PuzzleBoard.vue'
+import { SCENES } from '../data/scenes'
+import { rankFinal, rankOf, rankRound } from '../game/players'
 import type {
   ControllerMessage,
   ControllerParams,
@@ -10,15 +13,35 @@ import type {
 import { roomSocket } from '../remote/relay'
 
 /**
- * Control del teléfono de un equipo (modo carrera).
+ * Teléfono de un jugador (modo individual estilo Kahoot).
  *
- * Muestra la cuadrícula de números del único rompecabezas grande, igual que
- * en pantalla. Los dos equipos juegan a la vez dentro de los 3 minutos:
- * toca dos números y esas piezas se intercambian en la pantalla. Cada
- * pieza correcta se marca ✓ aquí en el teléfono, con el color del equipo
- * que la colocó; gana quien más piezas correctas coloque.
+ * Escanea el QR, escribe su nombre y entra: su rompecabezas completo
+ * vive aquí, en su pantalla. Toca dos piezas (o arrastra una) para
+ * intercambiarlas; cada pieza correcta se bloquea con ✓, el contador
+ * sigue subiendo y el teléfono vibra largo al acertar. Nombre e ID se
+ * guardan en localStorage: si se desconecta, vuelve como el mismo
+ * jugador con su tablero y sus puntos.
  */
-const props = defineProps<{ params: ControllerParams & { team: TeamId } }>()
+const props = defineProps<{ params: ControllerParams }>()
+
+const NAME_KEY = 'adivina-la-escena:nombre'
+const ID_KEY = 'adivina-la-escena:jugador'
+
+function loadPlayerId(): string {
+  let id = localStorage.getItem(ID_KEY)
+  if (!id) {
+    id =
+      typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `p-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    localStorage.setItem(ID_KEY, id)
+  }
+  return id
+}
+
+const playerId = loadPlayerId()
+const name = ref(localStorage.getItem(NAME_KEY) ?? '')
+const joined = ref(name.value.trim().length > 0)
 
 const status = ref<'connecting' | 'connected' | 'error'>('connecting')
 const state = ref<RemoteState | null>(null)
@@ -28,35 +51,46 @@ const notice = ref('')
 let socket: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 
-const myTeam = computed(() => state.value?.teams.find((t) => t.id === props.params.team))
-const otherTeam = computed(() => state.value?.teams.find((t) => t.id !== props.params.team))
-const board = computed(() => state.value?.board)
-const myCorrect = computed(() => state.value?.board.correctCounts[props.params.team] ?? 0)
-const otherCorrect = computed(
+const me = computed(() => state.value?.players.find((p) => p.id === playerId) ?? null)
+const scene = computed(() => SCENES[state.value?.sceneIndex ?? 0]!)
+const myCorrect = computed(() => me.value?.correctCount ?? 0)
+const rankedRound = computed(() => rankRound(state.value?.players ?? []))
+const myRank = computed(() => rankOf(rankedRound.value, playerId))
+const finalRanked = computed(() => rankFinal(state.value?.players ?? []))
+const myFinalRank = computed(() => rankOf(finalRanked.value, playerId))
+const canPlay = computed(
   () =>
-    state.value?.board.correctCounts[props.params.team === 'azul' ? 'dorado' : 'azul'] ?? 0,
+    status.value === 'connected' &&
+    state.value?.phase === 'playing' &&
+    me.value !== null &&
+    !me.value.finished,
 )
-const canPlay = computed(() => status.value === 'connected' && state.value?.phase === 'playing')
 
 const phaseText = computed(() => {
+  if (!joined.value) return 'Escribe tu nombre y entra a jugar. ¡Así de fácil! 🎉'
   if (status.value === 'connecting') return 'Conectando con la pantalla…'
   if (status.value === 'error')
     return 'No se pudo conectar. Revisa que la pantalla siga abierta y toca Reintentar.'
   if (!state.value) return 'Conectado ✓ Esperando a la pantalla…'
   switch (state.value.phase) {
     case 'start':
-      return 'Conectado ✓ Espera a que el líder empiece la carrera.'
+      return `¡Ya estás dentro, ${name.value}! 🎉 Espera a que el líder empiece. Mira la pantalla grande: ahí va saliendo quién más ha entrado.`
     case 'playing':
-      return `🏁 ¡Carrera! Toca dos números para intercambiar piezas en la pantalla grande. Cada ✓ es una pieza correcta de tu equipo. Quedan ${state.value.timerDisplay}.`
+      return me.value?.finished
+        ? '🏁 ¡Completaste tu rompecabezas! Ahora a esperar a los demás y a adivinar la escena.'
+        : `🧩 ¡A armar! Toca dos piezas para cambiarlas de lugar. Cada ✓ suma 10 puntos. Quedan ${state.value.timerDisplay}.`
     case 'completed':
+      return state.value.winnerId === playerId
+        ? '🏆 ¡Ganaste esta escena! Y ahora, entre todos: ¿qué escena es, quiénes aparecen y qué nos enseña?'
+        : '⏰ ¡Se acabó! Entre todos: ¿qué escena es, quiénes aparecen y qué nos enseña?'
     case 'revealed':
-      return state.value.winner === props.params.team
-        ? '🏆 ¡Tu equipo colocó más piezas correctas y ganó la carrera! Respondan: ¿qué escena es, quiénes son los personajes y cuál es el mensaje?'
-        : state.value.winner
-          ? `${otherTeam.value?.name ?? 'El otro equipo'} colocó más piezas correctas. ¡A responder y a la próxima escena!`
-          : '⏰ Se acabó el tiempo. Respondan en voz alta la escena, los personajes y el mensaje.'
+      return state.value.sceneInfo
+        ? `👁 Era: ${state.value.sceneInfo.title} (${state.value.sceneInfo.reference}). ${state.value.sceneInfo.message}`
+        : '👁 Respuesta revelada en la pantalla grande.'
     case 'final':
-      return 'Juego terminado. ¡Gracias por jugar!'
+      return myFinalRank.value === 1
+        ? '🏆 ¡Campeón o campeona del juego! ¡Felicidades!'
+        : 'Juego terminado. ¡Gracias por jugar! 🙌'
   }
 })
 
@@ -64,20 +98,36 @@ function send(message: ControllerMessage): void {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
 }
 
-function tapNumber(pos: number): void {
-  if (!canPlay.value || !board.value) return
-  if (board.value.locked[pos]) return
+function join(): void {
+  const clean = name.value.trim().slice(0, 24)
+  if (!clean) return
+  name.value = clean
+  localStorage.setItem(NAME_KEY, clean)
+  joined.value = true
+  send({ type: 'join', playerId, name: clean })
+  navigator.vibrate?.(60)
+}
+
+function sendSwap(a: number, b: number): void {
+  if (!canPlay.value) return
+  notice.value = ''
+  send({ type: 'swap', playerId, a, b })
+  selected.value = null
+  navigator.vibrate?.([50, 40, 50]) // intercambio enviado
+}
+
+function tapPiece(pos: number): void {
+  if (!canPlay.value || !me.value) return
+  if (me.value.pieces[pos] === pos) return // ya está correcta y bloqueada
   notice.value = ''
   if (selected.value === null) {
     selected.value = pos
-    navigator.vibrate?.(60) // vibración corta: número seleccionado
+    navigator.vibrate?.(60) // vibración corta: pieza seleccionada
   } else if (selected.value === pos) {
     selected.value = null
     navigator.vibrate?.(30)
   } else {
-    send({ type: 'swap', team: props.params.team, a: selected.value, b: pos })
-    selected.value = null
-    navigator.vibrate?.([50, 40, 50]) // intercambio enviado
+    sendSwap(selected.value, pos)
   }
 }
 
@@ -85,16 +135,16 @@ function connect(): void {
   status.value = 'connecting'
   notice.value = ''
   socket?.close()
-  const ws = roomSocket(props.params.roomCode, props.params.team)
+  const ws = roomSocket(props.params.roomCode, 'player')
   socket = ws
   let opened = false
 
   ws.onopen = () => {
     opened = true
-    send({ type: 'hello', team: props.params.team })
+    if (joined.value) send({ type: 'join', playerId, name: name.value })
   }
   ws.onmessage = (event) => {
-    let message: { type?: string; state?: RemoteState; team?: TeamId; reason?: string }
+    let message: { type?: string; state?: RemoteState; playerId?: string; reason?: string }
     try {
       message = JSON.parse(String(event.data))
     } catch {
@@ -104,7 +154,14 @@ function connect(): void {
       state.value = message.state
       status.value = 'connected'
       if (state.value.phase !== 'playing') selected.value = null
-    } else if (message.type === 'rejected' && message.team === props.params.team) {
+      // Si la pantalla reinició y ya no me conoce, vuelvo a entrar.
+      if (
+        joined.value &&
+        !state.value.players.some((p) => p.id === playerId)
+      ) {
+        send({ type: 'join', playerId, name: name.value })
+      }
+    } else if (message.type === 'rejected' && message.playerId === playerId) {
       notice.value = message.reason ?? ''
       selected.value = null
     }
@@ -121,7 +178,7 @@ function connect(): void {
   ws.onerror = () => ws.close()
 }
 
-// Vibración larga cuando MI equipo coloca una pieza correcta (✓ nuevo).
+// Vibración larga cuando coloco una pieza correcta (✓ nuevo).
 watch(myCorrect, (now, before) => {
   if (before !== undefined && now > before) {
     navigator.vibrate?.([250, 80, 400])
@@ -136,64 +193,81 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main class="controller" :class="params.team">
+  <main class="player">
     <header>
-      <p class="kicker">Adivina la escena · Control del equipo</p>
-      <h1>{{ myTeam?.name ?? (params.team === 'azul' ? 'Equipo Azul' : 'Equipo Dorado') }}</h1>
-      <p v-if="state" class="meta">
-        Escena {{ state.round }} de {{ state.totalRounds }} · Tus ✓:
-        {{ myCorrect }} · Rival ✓: {{ otherCorrect }} · Tablero:
-        {{ board?.correctCount }} de {{ state.total }} · ⏱ {{ state.timerDisplay }}
-      </p>
-      <p v-if="state" class="scores">
-        <span v-for="team in state.teams" :key="team.id" :class="{ mine: team.id === params.team }">
-          {{ team.name }}: <strong>{{ team.score }}</strong>
-        </span>
+      <p class="kicker">Adivina la escena</p>
+      <h1>{{ joined ? name : '¡Bienvenido/a!' }}</h1>
+      <p v-if="state && joined" class="meta">
+        Escena {{ state.round }} de {{ state.totalRounds }} · ⏱ {{ state.timerDisplay }}
+        <template v-if="myRank"> · Vas en el lugar <strong>#{{ myRank }}</strong></template>
       </p>
     </header>
 
-    <p class="phase" :class="{ turn: canPlay }" aria-live="polite">{{ phaseText }}</p>
-    <p v-if="notice" class="notice" role="alert">{{ notice }}</p>
-    <p v-if="state?.lastMove" class="last-move">{{ state.lastMove }}</p>
-
-    <div
-      v-if="state && state.phase === 'playing'"
-      class="grid"
-      :style="{ gridTemplateColumns: `repeat(${state.cols}, 1fr)` }"
-      role="group"
-      aria-label="Posiciones numeradas del rompecabezas"
-    >
-      <button
-        v-for="pos in state.total"
-        :key="pos - 1"
-        type="button"
-        class="number"
-        :class="{
-          selected: selected === pos - 1,
-          locked: board?.locked[pos - 1],
-          'locked-mine': board?.lockedBy[pos - 1] === params.team,
-          'locked-rival':
-            board?.locked[pos - 1] &&
-            board?.lockedBy[pos - 1] !== params.team &&
-            board?.lockedBy[pos - 1] !== 'screen',
-        }"
-        :disabled="!canPlay || board?.locked[pos - 1]"
-        :aria-label="
-          board?.locked[pos - 1]
-            ? `Posición ${pos}, ya está correcta`
-            : `Posición ${pos}`
-        "
-        @click="tapNumber(pos - 1)"
-      >
-        <span class="num">{{ pos }}</span>
-        <span v-if="board?.locked[pos - 1]" class="tick" aria-hidden="true">✓</span>
+    <form v-if="!joined" class="join" @submit.prevent="join">
+      <label for="player-name">¿Cómo te llamas?</label>
+      <input
+        id="player-name"
+        v-model="name"
+        maxlength="24"
+        autocomplete="name"
+        placeholder="Tu nombre"
+      />
+      <button type="submit" class="btn btn-primary btn-big" :disabled="!name.trim()">
+        ¡Entrar a jugar! 🎉
       </button>
-    </div>
+    </form>
 
-    <p v-if="selected !== null" class="selected-note">
-      Elegiste la posición <strong>{{ selected + 1 }}</strong>. Ahora toca la posición con la que
-      quieres intercambiarla.
-    </p>
+    <template v-else>
+      <div v-if="state && (state.phase === 'playing' || state.phase === 'completed' || state.phase === 'revealed')" class="counter-card" aria-live="polite">
+        <span class="counter">✓ {{ myCorrect }}/{{ state.total }}</span>
+        <span class="counter-detail">
+          {{ me?.score ?? 0 }} puntos
+          <template v-if="me && me.roundScore > 0">· +{{ me.roundScore }} en esta escena</template>
+        </span>
+        <span class="bar">
+          <span class="fill" :style="{ width: `${state.total ? (myCorrect / state.total) * 100 : 0}%` }" />
+        </span>
+      </div>
+
+      <p class="phase" :class="{ turn: canPlay }" aria-live="polite">{{ phaseText }}</p>
+      <p v-if="notice" class="notice" role="alert">{{ notice }}</p>
+
+      <PuzzleBoard
+        v-if="state && me && (state.phase === 'playing' || state.phase === 'completed' || state.phase === 'revealed')"
+        :image="scene.image"
+        :pieces="me.pieces"
+        :cols="state.cols"
+        :rows="state.rows"
+        :selected="selected"
+        :peeking="false"
+        :solved="me.finished"
+        @tap="tapPiece"
+        @swap="sendSwap"
+      />
+
+      <ul v-if="state && state.clues.length > 0 && state.phase === 'playing'" class="clues">
+        <li v-for="clue in state.clues" :key="clue">💡 {{ clue }}</li>
+      </ul>
+
+      <section
+        v-if="state && state.players.length > 0 && state.phase !== 'start'"
+        class="standings"
+        aria-label="Tabla de posiciones"
+      >
+        <h2>{{ state.phase === 'final' ? '🏆 Tabla final' : '📊 Tabla de posiciones' }}</h2>
+        <Leaderboard
+          :players="state.phase === 'final' ? finalRanked : rankedRound"
+          :total="state.total"
+          :highlight-id="playerId"
+          :show-round-score="state.phase !== 'final'"
+        />
+      </section>
+
+      <p v-if="state && state.phase === 'start'" class="lobby" aria-live="polite">
+        👥 Ya entraron {{ state.players.length }}
+        {{ state.players.length === 1 ? 'jugador' : 'jugadores' }}.
+      </p>
+    </template>
 
     <div class="actions">
       <button v-if="status === 'error'" type="button" class="btn btn-primary" @click="connect">
@@ -201,12 +275,12 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <footer>Sala {{ params.roomCode }} · Los números coinciden con los del rompecabezas grande</footer>
+    <footer>Sala {{ params.roomCode }} · Tu rompecabezas es solo tuyo: ¡a tu ritmo! 🧩</footer>
   </main>
 </template>
 
 <style scoped>
-.controller {
+.player {
   max-width: 560px;
   margin: 0 auto;
   padding: 1.2rem 1rem 2rem;
@@ -226,32 +300,76 @@ h1 {
   margin: 0.3rem 0;
   font-size: clamp(2rem, 9vw, 3rem);
   line-height: 1.05;
-}
-
-.controller.azul h1 {
-  color: #7db4ff;
-}
-
-.controller.dorado h1 {
   color: var(--gold-light);
+  overflow-wrap: anywhere;
 }
 
-.meta,
-.scores {
+.meta {
   margin: 0.3rem 0;
   font-weight: 700;
   color: var(--muted);
 }
 
-.scores {
-  display: flex;
-  justify-content: center;
-  gap: 1.2rem;
-  flex-wrap: wrap;
+.join {
+  display: grid;
+  gap: 0.9rem;
+  margin: 1.6rem auto;
+  max-width: 380px;
+  font-size: 1.2rem;
+  font-weight: 800;
 }
 
-.scores .mine {
+.join input {
+  font: inherit;
+  font-size: 1.35rem;
+  font-weight: 700;
+  text-align: center;
   color: var(--white);
+  background: rgba(255, 255, 255, 0.08);
+  border: 3px solid var(--gold);
+  border-radius: 14px;
+  padding: 0.8rem 1rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.counter-card {
+  display: grid;
+  gap: 0.3rem;
+  margin: 1rem auto;
+  padding: 0.9rem 1.1rem;
+  border-radius: var(--radius);
+  border: 3px solid var(--gold);
+  background: rgba(245, 179, 1, 0.12);
+}
+
+.counter {
+  font-size: clamp(2.2rem, 11vw, 3.4rem);
+  font-weight: 900;
+  line-height: 1;
+  color: var(--gold-light);
+  font-variant-numeric: tabular-nums;
+}
+
+.counter-detail {
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.bar {
+  display: block;
+  height: 0.85rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.bar .fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--gold-dark), var(--gold), var(--gold-light));
+  transition: width 0.3s ease;
 }
 
 .phase {
@@ -275,84 +393,40 @@ h1 {
   font-weight: 800;
 }
 
-.last-move {
-  color: var(--muted);
-  font-weight: 700;
+.player :deep(.board) {
+  width: 100%;
+  max-width: 560px;
 }
 
-.grid {
-  display: grid;
-  gap: 0.55rem;
+.clues {
+  list-style: none;
   margin: 1rem auto;
+  padding: 0.9rem 1.1rem;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.06);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  font-weight: 600;
+  line-height: 1.55;
+  display: grid;
+  gap: 0.4rem;
 }
 
-.number {
-  position: relative;
-  aspect-ratio: 4 / 3;
-  border-radius: 14px;
-  border: 3px solid var(--line);
-  background: var(--navy-800);
-  color: var(--white);
-  font: inherit;
-  font-size: clamp(1.6rem, 8vw, 2.4rem);
-  font-weight: 900;
-  cursor: pointer;
-  touch-action: manipulation;
+.standings {
+  margin-top: 1.4rem;
+  text-align: left;
 }
 
-.controller.azul .number:not(:disabled) {
-  border-color: var(--blue);
-}
-
-.controller.dorado .number:not(:disabled) {
-  border-color: var(--gold);
-}
-
-.number.selected {
-  background: var(--gold);
-  color: var(--ink);
-  transform: scale(1.05);
-}
-
-.number.locked {
-  background: rgba(245, 179, 1, 0.2);
+.standings h2 {
+  text-align: center;
   color: var(--gold-light);
+  margin: 0 0 0.8rem;
 }
 
-/* Correcta de MI equipo: se marca ✓ en el teléfono apenas se coloca. */
-.controller.azul .number.locked-mine {
-  background: #2f7fe0;
-  border-color: #7db4ff;
-  color: var(--white);
-}
-
-.controller.dorado .number.locked-mine {
-  background: var(--gold);
-  border-color: var(--gold-light);
-  color: var(--ink);
-}
-
-.number.locked-rival {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--muted);
-}
-
-.number .tick {
-  position: absolute;
-  top: 2px;
-  right: 8px;
-  font-size: 0.62em;
-  font-weight: 900;
-}
-
-.number:disabled {
-  opacity: 0.85;
-  cursor: default;
-}
-
-.selected-note {
-  font-size: 1.1rem;
-  font-weight: 700;
+.lobby {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #7ee2a0;
 }
 
 .actions {

@@ -1,21 +1,24 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Team } from '../types'
 
-/** Pantalla final: ganador o empate, marcador y jugar otra vez. */
+import Leaderboard from './Leaderboard.vue'
+import { rankFinal } from '../game/players'
+import type { PlayerState } from '../types'
+
+/** Pantalla final: podio de los mejores jugadores y jugar otra vez. */
 const props = defineProps<{
-  teams: Team[]
+  players: PlayerState[]
+  total: number
 }>()
 
 const emit = defineEmits<{
   restart: []
 }>()
 
-const winner = computed<Team | null>(() => {
-  const [a, b] = props.teams as [Team, Team]
-  if (a.score === b.score) return null
-  return a.score > b.score ? a : b
-})
+const ranked = computed(() => rankFinal(props.players))
+const winner = computed<PlayerState | null>(() => ranked.value[0] ?? null)
+const podium = computed(() => ranked.value.slice(0, 3))
+const rest = computed(() => ranked.value.slice(3))
 </script>
 
 <template>
@@ -23,20 +26,25 @@ const winner = computed<Team | null>(() => {
     <p class="trophy" aria-hidden="true">🏆</p>
     <h2 class="headline">
       <template v-if="winner">¡Ganó {{ winner.name }}!</template>
-      <template v-else>¡Empate!</template>
+      <template v-else>¡Gracias por jugar!</template>
     </h2>
 
-    <div class="final-scores">
+    <div v-if="podium.length > 0" class="podium">
       <div
-        v-for="team in teams"
-        :key="team.id"
-        class="final-team"
-        :class="[team.id, { winner: winner?.id === team.id }]"
+        v-for="(player, index) in podium"
+        :key="player.id"
+        class="podium-place"
+        :class="{ winner: index === 0 }"
       >
-        <span class="name">{{ team.name }}</span>
-        <span class="score">{{ team.score }}</span>
+        <span class="medal">{{ ['🥇', '🥈', '🥉'][index] }}</span>
+        <span class="name">{{ player.name }}</span>
+        <span class="score">{{ player.score }}</span>
+        <span class="detail">✓ {{ player.totalCorrect }} piezas en total</span>
       </div>
     </div>
+    <p v-else class="no-players">Esta vez no entraron jugadores por teléfono.</p>
+
+    <Leaderboard v-if="rest.length > 0" :players="rest" :total="total" :start-rank="4" class="rest" />
 
     <p class="verse">
       “Pero sed hacedores de la palabra, y no tan solamente oidores.”
@@ -67,20 +75,14 @@ const winner = computed<Team | null>(() => {
   color: var(--gold-light);
 }
 
-.final-scores {
+.podium {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 1rem;
   margin-bottom: 1.6rem;
 }
 
-@media (max-width: 560px) {
-  .final-scores {
-    grid-template-columns: 1fr;
-  }
-}
-
-.final-team {
+.podium-place {
   display: grid;
   gap: 0.3rem;
   padding: 1.1rem;
@@ -88,17 +90,30 @@ const winner = computed<Team | null>(() => {
   border-radius: var(--radius);
 }
 
-.final-team.azul {
-  border-color: var(--blue);
-}
-
-.final-team.dorado {
+.podium-place.winner {
   border-color: var(--gold);
-}
-
-.final-team.winner {
   background: rgba(245, 179, 1, 0.14);
   box-shadow: 0 0 0 3px rgba(245, 179, 1, 0.35);
+}
+
+.medal {
+  font-size: 2.4rem;
+}
+
+.detail {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.no-players {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.rest {
+  margin-bottom: 1.6rem;
+  text-align: left;
 }
 
 .name {

@@ -1,25 +1,27 @@
-import type { GamePhase, RoundAwards, ScoreCategory, Team, TeamId } from '../types'
+import type { GamePhase, PlayerState } from '../types'
 
 /**
- * Protocolo entre la pantalla principal (host) y los dos teléfonos.
+ * Protocolo entre la pantalla principal (host) y los teléfonos.
  *
- * Cada teléfono representa un equipo. El QR de cada equipo lleva a esta misma
- * página con `?control=CODIGO&team=azul|dorado`; al abrirla, la app entra en
- * modo control y se conecta directo a la pantalla por un canal Realtime.
- * No hay servidor propio ni cuentas: el código de sala es la llave.
+ * Modo individual estilo Kahoot: la pantalla muestra UN solo QR de entrada
+ * (`?join=CODIGO`). Cada joven escanea, escribe su nombre y entra como
+ * jugador con su propio rompecabezas en su teléfono. La pantalla grande
+ * muestra la tabla de posiciones en vivo. No hay cuentas: el código de
+ * sala aleatorio de 8 caracteres es la llave, y cada teléfono guarda su
+ * nombre e ID en localStorage para volver como el mismo jugador si se
+ * desconecta.
  *
- * Modo carrera: UN solo rompecabezas grande en la pantalla principal.
- * Cada teléfono muestra la cuadrícula de números; los dos equipos tocan
- * números a la vez dentro de los 3 minutos, las piezas correctas quedan
- * marcadas ✓ en el teléfono y en la pantalla con el color del equipo que
- * las colocó, y gana quien más piezas correctas coloque. Sin turnos.
+ * Junto al QR de jugadores va el QR del facilitador
+ * (`?control=CODIGO&team=admin`, solo para el líder): su teléfono corre
+ * el juego y ve la respuesta. El relay entrega el estado con respuesta
+ * (`admin-state`) solo a ese teléfono.
  */
 
-export type ControllerRole = TeamId | 'admin'
+export type ControllerRole = 'player' | 'admin'
 
 export interface ControllerParams {
   roomCode: string
-  team: ControllerRole
+  role: ControllerRole
 }
 
 /** Estado que la pantalla envía a los teléfonos en cada cambio. */
@@ -30,49 +32,59 @@ export interface RemoteState {
   cols: number
   rows: number
   total: number
-  /** El único tablero grande: posiciones correctas y quién las colocó. */
-  board: {
-    locked: boolean[]
-    lockedBy: (TeamId | 'screen' | null)[]
-    correctCount: number
-    correctCounts: Record<TeamId, number>
-  }
-  /** Equipo que ganó la carrera de esta ronda (null si sigue o hubo empate). */
-  winner: TeamId | null
-  teams: Team[]
-  /** Último movimiento, para mostrarlo en el teléfono: "Azul movió 4 ↔ 9". */
+  /** Índice de la escena, para que cada teléfono dibuje su rompecabezas. */
+  sceneIndex: number
+  /** Todos los jugadores con su tablero, contador ✓ y puntos. */
+  players: PlayerState[]
+  /** Jugador que ganó la ronda (null si sigue o no hay jugadores). */
+  winnerId: string | null
+  /** Último logro, para mostrarlo en la pantalla: "María ✓ 7/12". */
   lastMove: string
   timerDisplay: string
   timerRunning: boolean
   cluesShown: number
   totalClues: number
-  awards: RoundAwards
-  /** Solo para el facilitador: la respuesta de la escena actual. */
-  sceneInfo: { title: string; reference: string; characters: string; message: string }
+  /** Pistas ya mostradas (las mismas que ve la pantalla grande). */
+  clues: string[]
+  /**
+   * Respuesta de la escena. Para los jugadores solo viaja cuando el
+   * líder ya reveló (revealed/final); el facilitador la recibe siempre
+   * en su mensaje `admin-state` separado.
+   */
+  sceneInfo: {
+    title: string
+    reference: string
+    characters: string
+    message: string
+  } | null
 }
 
-/** Mensajes del teléfono a la pantalla. */
+/** Acciones que el facilitador puede correr desde su teléfono. */
 export type AdminAction =
   | 'start-game'
   | 'timer-toggle'
   | 'timer-reset'
   | 'hint'
-  | 'shuffle'
-  | 'complete'
+  | 'end-round'
   | 'reveal'
   | 'next'
   | 'restart'
 
+/** Mensajes del teléfono a la pantalla. */
 export type ControllerMessage =
-  | { type: 'hello'; team: ControllerRole }
-  | { type: 'swap'; team: TeamId; a: number; b: number }
+  | { type: 'join'; playerId: string; name: string }
+  | { type: 'swap'; playerId: string; a: number; b: number }
+  | { type: 'hello'; team?: string }
   | { type: 'admin'; action: AdminAction }
-  | { type: 'award'; team: TeamId; category: ScoreCategory }
+  // Enlace viejo de puntos por equipo: la pantalla lo ignora.
+  | { type: 'award'; team: string; category: string }
 
-/** Mensajes de la pantalla al teléfono. */
+/** Mensajes de la pantalla a los teléfonos. */
 export type HostMessage =
   | { type: 'state'; state: RemoteState }
-  | { type: 'rejected'; reason: string }
+  /** Igual que state pero con la respuesta: solo para el facilitador. */
+  | { type: 'admin-state'; state: RemoteState }
+  | { type: 'rejected'; playerId: string; reason: string }
 
 const ROOM_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789' // sin 0/O ni 1/I/L
 
@@ -86,24 +98,31 @@ export function makeRoomCode(length = 8): string {
   return Array.from(bytes, (b) => ROOM_ALPHABET[b % ROOM_ALPHABET.length]).join('')
 }
 
-/** ID del peer de la pantalla en la red de PeerJS. */
-export function hostPeerId(roomCode: string): string {
-  return `adivina-la-escena-${roomCode.toLowerCase()}-host`
+/** URL que lleva el único QR de entrada para los jugadores. */
+export function joinUrl(origin: string, pathname: string, roomCode: string): string {
+  return `${origin}${pathname}?join=${roomCode}`
 }
 
-export function controllerUrl(origin: string, pathname: string, roomCode: string, team: ControllerRole): string {
-  return `${origin}${pathname}?control=${roomCode}&team=${team}`
+/** URL que lleva el QR del facilitador (solo para el líder). */
+export function adminUrl(origin: string, pathname: string, roomCode: string): string {
+  return `${origin}${pathname}?control=${roomCode}&team=admin`
 }
 
-/** Lee `?control=CODIGO&team=azul|dorado`; null si es la pantalla normal. */
+/**
+ * Lee los parámetros del teléfono:
+ * - `?join=CODIGO` → jugador (el QR actual).
+ * - `?control=CODIGO&team=admin` → facilitador (solo el líder).
+ * - `?control=CODIGO&team=azul|dorado` → enlace viejo de equipo; entra como jugador.
+ * Devuelve null si es la pantalla normal.
+ */
 export function parseControllerParams(search: string): ControllerParams | null {
   const params = new URLSearchParams(search)
-  const roomCode = params.get('control')?.trim().toUpperCase()
+  const join = params.get('join')?.trim().toUpperCase()
+  if (join) return { roomCode: join, role: 'player' }
+  const control = params.get('control')?.trim().toUpperCase()
   const team = params.get('team')
-  if (!roomCode || (team !== 'azul' && team !== 'dorado' && team !== 'admin')) return null
-  return { roomCode, team }
-}
-
-export function otherTeam(team: TeamId): TeamId {
-  return team === 'azul' ? 'dorado' : 'azul'
+  if (!control) return null
+  if (team === 'admin') return { roomCode: control, role: 'admin' }
+  if (team === 'azul' || team === 'dorado') return { roomCode: control, role: 'player' }
+  return null
 }

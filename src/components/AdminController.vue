@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 
-import { SCORE_LABELS, SCORE_POINTS, type ScoreCategory, type TeamId } from '../types'
+import Leaderboard from './Leaderboard.vue'
+import { rankFinal, rankRound } from '../game/players'
 import type {
   AdminAction,
   ControllerMessage,
@@ -11,9 +12,11 @@ import type {
 import { roomSocket } from '../remote/relay'
 
 /**
- * Control del facilitador (QR admin): corre el juego desde el teléfono sin
- * tocar la computadora del proyector. Ve la respuesta de la escena, el
- * temporizador, el progreso del tablero grande y asigna los puntos.
+ * Teléfono del facilitador (solo el líder): corre el juego sin tocar la
+ * computadora del proyector — empezar, tiempo, pistas, terminar ronda,
+ * revelar, siguiente escena y reiniciar. Ve la respuesta de la escena
+ * (llega en `admin-state`, que el relay entrega solo a este teléfono)
+ * y la tabla de posiciones de los jugadores.
  */
 const props = defineProps<{ params: ControllerParams }>()
 
@@ -23,18 +26,22 @@ const state = ref<RemoteState | null>(null)
 let socket: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 
-const categories: ScoreCategory[] = ['escena', 'personajes', 'mensaje']
+const ranked = computed(() =>
+  state.value?.phase === 'final'
+    ? rankFinal(state.value.players)
+    : rankRound(state.value?.players ?? []),
+)
 
 const phaseLabel = computed(() => {
   switch (state.value?.phase) {
     case 'start':
       return 'Listo para empezar'
     case 'playing':
-      return '🏁 Carrera en curso'
+      return '🧩 Jugando'
     case 'completed':
-      return 'Escena completada — a responder'
+      return 'Ronda terminada — a responder'
     case 'revealed':
-      return 'Respuesta revelada — asigna puntos'
+      return 'Respuesta revelada'
     case 'final':
       return 'Juego terminado'
     default:
@@ -49,10 +56,6 @@ function send(message: ControllerMessage): void {
 
 function act(action: AdminAction): void {
   send({ type: 'admin', action })
-}
-
-function award(team: TeamId, category: ScoreCategory): void {
-  send({ type: 'award', team, category })
 }
 
 function connect(): void {
@@ -73,8 +76,13 @@ function connect(): void {
     } catch {
       return
     }
-    if (message.type === 'state' && message.state) {
-      state.value = message.state
+    if ((message.type === 'admin-state' || message.type === 'state') && message.state) {
+      // admin-state trae la respuesta; state (sin respuesta) no la pisa.
+      if (message.type === 'admin-state' || !state.value?.sceneInfo) {
+        state.value = message.state
+      } else {
+        state.value = { ...message.state, sceneInfo: state.value.sceneInfo }
+      }
       status.value = 'connected'
     }
   }
@@ -107,7 +115,8 @@ onUnmounted(() => {
         <template v-else-if="status === 'error'">No se pudo conectar.</template>
         <template v-else-if="state">
           Escena {{ state.round }} de {{ state.totalRounds }} · {{ phaseLabel }} · ⏱
-          {{ state.timerDisplay }}
+          {{ state.timerDisplay }} · 📱 {{ state.players.length }}
+          {{ state.players.length === 1 ? 'jugador' : 'jugadores' }}
         </template>
         <template v-else>Conectado ✓ Esperando a la pantalla…</template>
       </p>
@@ -118,22 +127,16 @@ onUnmounted(() => {
     </button>
 
     <template v-if="state">
-      <section class="card-block">
+      <section v-if="state.sceneInfo" class="card-block">
         <h2>Respuesta (solo para ti)</h2>
         <p class="answer">
           <strong>{{ state.sceneInfo.title }}</strong> — {{ state.sceneInfo.reference }}<br />
           Personajes: {{ state.sceneInfo.characters }}<br />
           Mensaje: {{ state.sceneInfo.message }}
         </p>
-        <p v-if="state.winner" class="winner">
-          🏆 Ganó la carrera:
-          {{ state.teams.find((t) => t.id === state!.winner)?.name }}
-        </p>
-        <p class="progress-line">
-          <span v-for="team in state.teams" :key="team.id">
-            {{ team.name }}: {{ state.board.correctCounts[team.id] }}/{{ state.total }} piezas ·
-            {{ team.score }} pts
-          </span>
+        <p v-if="state.winnerId" class="winner">
+          🏆 Ganó la escena:
+          {{ state.players.find((p) => p.id === state!.winnerId)?.name }}
         </p>
       </section>
 
@@ -155,9 +158,12 @@ onUnmounted(() => {
             <button type="button" class="btn" @click="act('hint')">
               💡 Pista ({{ state.cluesShown }}/{{ state.totalClues }})
             </button>
-            <button type="button" class="btn" @click="act('shuffle')">🔀 Mezclar de nuevo</button>
-            <button type="button" class="btn" @click="act('complete')">✅ Completar escena</button>
-            <button type="button" class="btn" @click="act('timer-reset')">↺ Reiniciar tiempo</button>
+            <button type="button" class="btn" @click="act('timer-reset')">
+              ↺ Reiniciar tiempo
+            </button>
+            <button type="button" class="btn" @click="act('end-round')">
+              ⏹ Terminar ronda
+            </button>
           </template>
           <button
             v-if="state.phase === 'completed'"
@@ -173,7 +179,7 @@ onUnmounted(() => {
             class="btn btn-primary"
             @click="act('next')"
           >
-            {{ state.round >= state.totalRounds ? '🏆 Ver ganador final' : '➡ Siguiente escena' }}
+            {{ state.round >= state.totalRounds ? '🏆 Ver podio final' : '➡ Siguiente escena' }}
           </button>
           <button type="button" class="btn btn-ghost" @click="act('restart')">
             Reiniciar juego
@@ -181,30 +187,13 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <section
-        v-if="state.phase === 'completed' || state.phase === 'revealed'"
-        class="card-block"
-      >
-        <h2>Puntos (toca para dar o quitar)</h2>
-        <div v-for="team in state.teams" :key="team.id" class="award-team" :class="team.id">
-          <h3>{{ team.name }} · {{ team.score }} pts</h3>
-          <div class="award-row">
-            <button
-              v-for="category in categories"
-              :key="category"
-              type="button"
-              class="btn award"
-              :class="{ active: state.awards[team.id][category] }"
-              @click="award(team.id, category)"
-            >
-              {{ SCORE_LABELS[category] }} +{{ SCORE_POINTS[category] }}
-            </button>
-          </div>
-        </div>
+      <section class="card-block">
+        <h2>📊 Jugadores</h2>
+        <Leaderboard :players="ranked" :total="state.total" show-round-score />
       </section>
     </template>
 
-    <footer>Sala {{ params.roomCode }} · Solo el facilitador debe escanear este QR</footer>
+    <footer>Sala {{ params.roomCode }} · Este QR es solo para el líder</footer>
   </main>
 </template>
 
@@ -227,48 +216,39 @@ onUnmounted(() => {
 
 h1 {
   margin: 0.3rem 0;
-  font-size: clamp(1.9rem, 8vw, 2.6rem);
+  font-size: clamp(1.9rem, 8vw, 2.7rem);
   color: var(--gold-light);
 }
 
 .meta {
   font-weight: 700;
   color: var(--muted);
-  line-height: 1.5;
 }
 
 .card-block {
-  margin: 1rem auto;
-  padding: 1rem;
+  margin: 1.1rem auto;
+  padding: 1rem 1.1rem;
   border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.06);
   border: 2px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
   text-align: left;
 }
 
 .card-block h2 {
   margin: 0 0 0.7rem;
-  font-size: 1.15rem;
-  color: var(--gold-light);
   text-align: center;
+  color: var(--gold-light);
 }
 
 .answer {
-  margin: 0;
   line-height: 1.6;
-  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 0;
 }
 
 .winner {
   font-weight: 900;
-  color: var(--gold-light);
-}
-
-.progress-line {
-  display: grid;
-  gap: 0.25rem;
-  font-weight: 700;
-  color: var(--muted);
+  color: #7ee2a0;
 }
 
 .grid-actions {
@@ -282,32 +262,8 @@ h1 {
   font-size: 1.1rem;
 }
 
-.award-team h3 {
-  margin: 0.8rem 0 0.45rem;
-}
-
-.award-team.azul h3 {
-  color: #7db4ff;
-}
-
-.award-team.dorado h3 {
-  color: var(--gold-light);
-}
-
-.award-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.award.active {
-  background: var(--gold);
-  border-color: var(--gold);
-  color: var(--ink);
-}
-
 footer {
-  margin-top: 1.4rem;
+  margin-top: 1.6rem;
   color: var(--muted);
   font-size: 0.9rem;
   font-weight: 600;

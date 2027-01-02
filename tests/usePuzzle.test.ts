@@ -6,8 +6,8 @@ describe('usePuzzle', () => {
     const puzzle = usePuzzle(4, 3)
     expect(puzzle.total.value).toBe(12)
     expect(puzzle.isComplete.value).toBe(false)
-    // Como máximo una pieza nace en su lugar.
-    expect(puzzle.correctCount.value).toBeLessThanOrEqual(1)
+    // Ninguna pieza nace en su lugar: contador desde 0.
+    expect(puzzle.correctCount.value).toBe(0)
     // Todas las piezas existen exactamente una vez.
     expect([...puzzle.pieces.value].sort((a, b) => a - b)).toEqual(
       Array.from({ length: 12 }, (_, i) => i),

@@ -42,7 +42,7 @@ def main():
         "bindings": [
             {"type": "durable_object_namespace", "name": "ROOMS", "class_name": "Room"}
         ],
-        "migrations": {"new_tag": "v1", "steps": [{"new_sqlite_classes": ["Room"]}]},
+        "migrations": {"old_tag": "v1", "new_tag": "v1", "steps": []},
     }
     boundary, body = multipart(
         [

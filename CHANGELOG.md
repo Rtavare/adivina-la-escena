@@ -4,6 +4,26 @@ Todos los cambios notables de este proyecto se registran aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y el proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
+## [2.0.0] - 2027-01-01
+
+### Cambiado
+
+- **Modo individual estilo Kahoot** (reemplaza los dos equipos, que se
+  volvía caótico compartiendo tablero): un solo QR grande para que cada
+  joven entre con su nombre y arme **su propio rompecabezas** en su
+  teléfono. Contador ✓ que sigue subiendo, vibración larga al acertar,
+  nombre e ID guardados para reconectar como el mismo jugador.
+- Puntos automáticos: +10 por pieza correcta, bono por completar
+  (+50 y tiempo restante con tope), acumulados entre escenas, con podio
+  final. La ronda termina por tiempo, por el botón Terminar ronda o
+  cuando todos completaron.
+- Pantalla grande: tabla de posiciones en vivo legible en TV de 100",
+  vista de cómo va el líder y **modal de respuesta** que salta al centro
+  con título, referencia, personajes y mensaje en letra enorme.
+- El QR del **facilitador** sigue junto al de jugadores (solo para el
+  líder): corre el juego desde su teléfono y ve la respuesta; el relay
+  entrega ese estado solo a su teléfono (`admin-state`).
+
 ## [1.4.0] - 2027-01-01
 
 - La conexión de teléfonos pasa a un relay propio en Cloudflare Workers

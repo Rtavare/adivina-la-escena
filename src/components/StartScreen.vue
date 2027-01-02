@@ -1,19 +1,15 @@
 <script setup lang="ts">
 import { DIFFICULTIES, type DifficultyId } from '../types'
 
-/** Pantalla inicial: nombres de equipo, dificultad y cómo se juega. */
+/** Pantalla inicial: QR de entrada, cómo se juega y dificultad. */
 defineProps<{
-  azulName: string
-  doradoName: string
   difficulty: DifficultyId
-  /** Sala de teléfonos activa y facilitador ya conectado. */
+  /** Sala abierta (QR activo) y cuántos jugadores ya entraron. */
   phonesOn?: boolean
-  adminConnected?: boolean
+  playerCount?: number
 }>()
 
 const emit = defineEmits<{
-  'update:azulName': [value: string]
-  'update:doradoName': [value: string]
   'update:difficulty': [value: DifficultyId]
   start: []
   togglePhones: []
@@ -26,37 +22,19 @@ const emit = defineEmits<{
     <p class="subtitle">Rompecabezas bíblico · Sociedad de Jóvenes</p>
 
     <button type="button" class="btn btn-phones" @click="emit('togglePhones')">
-      📱 QR de los equipos{{ phonesOn ? ' — sala abierta' : '' }}
+      📱 QR para entrar + facilitador{{ phonesOn ? ' — sala abierta' : '' }}
     </button>
-    <p class="phones-hint">Cada equipo escanea su código y ¡a jugar!</p>
+    <p class="phones-hint">
+      <template v-if="playerCount">🎉 Ya entraron {{ playerCount }} {{ playerCount === 1 ? 'jugador' : 'jugadores' }}. ¡Que sigan llegando!</template>
+      <template v-else>Todos escanean el mismo código y entran con su nombre. El líder escanea el del facilitador.</template>
+    </p>
 
     <ol class="how">
-      <li>📱 Escaneen su código QR y entren a su equipo. ¿Un equipo no tiene teléfono? ¡No hay problema! Puede jugar desde la computadora.</li>
-      <li>🧩 Miren bien la pantalla grande: toquen dos números y esas piezas cambian de lugar. Si aciertan, la pieza se marca ✓ con el color de su equipo.</li>
-      <li>⏱️ Tienen 3 minutos. El equipo que más piezas correctas coloque se lleva <strong>100 puntos</strong>.</li>
-      <li>🤔 Y al final, a pensar: ¿qué escena es? ¿Quiénes aparecen? ¿Qué nos enseña? Personajes <strong>50</strong> · Mensaje <strong>50</strong>.</li>
+      <li>📱 Escanea el código QR, escribe tu nombre y ¡ya estás dentro! Cada quien juega desde su teléfono.</li>
+      <li>🧩 Tu rompecabezas aparece en tu pantalla: toca dos piezas (o arrastra una) para cambiarlas de lugar. Si aciertas, la pieza se queda marcada ✓ y tu contador sigue subiendo.</li>
+      <li>⏱️ Tienes 3 minutos. Cada pieza correcta vale <strong>10 puntos</strong> y terminar primero da bono extra. La tabla de posiciones se ve en la pantalla grande.</li>
+      <li>🤔 Y al final, a pensar entre todos: ¿qué escena es? ¿Quiénes aparecen? ¿Qué nos enseña?</li>
     </ol>
-
-    <div class="teams">
-      <label class="field azul">
-        <span>Equipo 1</span>
-        <input
-          :value="azulName"
-          maxlength="24"
-          autocomplete="off"
-          @input="emit('update:azulName', ($event.target as HTMLInputElement).value)"
-        />
-      </label>
-      <label class="field dorado">
-        <span>Equipo 2</span>
-        <input
-          :value="doradoName"
-          maxlength="24"
-          autocomplete="off"
-          @input="emit('update:doradoName', ($event.target as HTMLInputElement).value)"
-        />
-      </label>
-    </div>
 
     <fieldset class="difficulty">
       <legend>Dificultad del rompecabezas</legend>
@@ -119,13 +97,6 @@ const emit = defineEmits<{
   font-weight: 700;
 }
 
-.admin-on {
-  margin: 0.5rem 0 1.2rem;
-  color: #7ee2a0;
-  font-weight: 900;
-  font-size: 1.1rem;
-}
-
 .how {
   text-align: left;
   max-width: 560px;
@@ -134,47 +105,6 @@ const emit = defineEmits<{
   line-height: 1.55;
   display: grid;
   gap: 0.45rem;
-}
-
-.teams {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-  margin-bottom: 1.4rem;
-}
-
-@media (max-width: 560px) {
-  .teams {
-    grid-template-columns: 1fr;
-  }
-}
-
-.field {
-  display: grid;
-  gap: 0.35rem;
-  text-align: left;
-  font-weight: 800;
-}
-
-.field input {
-  font: inherit;
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: var(--white);
-  background: rgba(255, 255, 255, 0.08);
-  border: 2px solid var(--line);
-  border-radius: 12px;
-  padding: 0.65rem 0.9rem;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.field.azul input {
-  border-color: var(--blue);
-}
-
-.field.dorado input {
-  border-color: var(--gold);
 }
 
 .difficulty {
@@ -239,8 +169,7 @@ const emit = defineEmits<{
     padding: 0.65rem 1.8rem;
   }
 
-  .phones-hint,
-  .admin-on {
+  .phones-hint {
     margin: 0.35rem 0 0.7rem;
     font-size: clamp(1rem, 2.4vh, 1.25rem);
   }
@@ -250,19 +179,6 @@ const emit = defineEmits<{
     margin-bottom: 0.85rem;
     font-size: clamp(1.05rem, 2.7vh, 1.45rem);
     line-height: 1.45;
-  }
-
-  .teams {
-    margin-bottom: 0.85rem;
-  }
-
-  .field {
-    font-size: 1.15rem;
-  }
-
-  .field input {
-    font-size: 1.35rem;
-    padding: 0.55rem 0.9rem;
   }
 
   .difficulty {
