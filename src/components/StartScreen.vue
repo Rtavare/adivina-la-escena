@@ -26,12 +26,9 @@ const emit = defineEmits<{
     <p class="subtitle">Rompecabezas bíblico · Sociedad de Jóvenes</p>
 
     <button type="button" class="btn btn-phones" @click="emit('togglePhones')">
-      🎛️📱 QR del facilitador y los equipos{{ phonesOn ? ' — sala abierta' : '' }}
+      📱 QR de los equipos{{ phonesOn ? ' — sala abierta' : '' }}
     </button>
-    <p v-if="adminConnected" class="admin-on">● Facilitador conectado ✓</p>
-    <p v-else class="phones-hint">
-      Primero escanea el QR del facilitador; los nombres de equipo van después.
-    </p>
+    <p class="phones-hint">Cada equipo escanea su código y ¡a jugar!</p>
 
     <ol class="how">
       <li>📱 Escaneen su código QR y entren a su equipo. ¿Un equipo no tiene teléfono? ¡No hay problema! Puede jugar desde la computadora.</li>

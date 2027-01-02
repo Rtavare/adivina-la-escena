@@ -182,16 +182,8 @@ function completeBoth(): void {
 
 function handleRemoteMessage(message: ControllerMessage): void {
   if (message.type === 'hello') return
-  if (message.type === 'admin') {
-    handleAdminAction(message.action)
-    return
-  }
-  if (message.type === 'award') {
-    if (phase.value === 'completed' || phase.value === 'revealed') {
-      toggleAward(message.team, message.category)
-    }
-    return
-  }
+  // Facilitador desactivado: se ignoran acciones admin de enlaces viejos.
+  if (message.type === 'admin' || message.type === 'award') return
   if (phase.value !== 'playing') {
     remote.reject(message.team, 'Espera a que empiece la escena.')
     return
@@ -469,7 +461,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         <span v-if="remote.enabled.value" class="turn-dots">
           <span :class="{ on: remote.connected.value.azul }">● {{ teamName('azul') }}</span>
           <span :class="{ on: remote.connected.value.dorado }">● {{ teamName('dorado') }}</span>
-          <span :class="{ on: remote.connected.value.admin }">● Facilitador</span>
         </span>
       </p>
 

@@ -43,20 +43,18 @@ function teamName(id: ControllerRole): string {
 <template>
   <section class="qr-panel card" aria-label="Conectar teléfonos por equipo">
     <div class="qr-head">
-      <h2>📱 Teléfonos: dos equipos + facilitador</h2>
+      <h2>📱 Teléfonos: un código por equipo</h2>
       <button type="button" class="btn btn-ghost" @click="emit('close')">Cerrar</button>
     </div>
     <p class="qr-how">
-      Cada equipo escanea <strong>su</strong> código y arma su tablero a la vez: tocan dos
-      números en el teléfono y esas piezas se intercambian en pantalla. El primero en
-      completar dentro de los 3 minutos gana. El código del
-      <strong>facilitador</strong> es solo para quien corre el juego: tiempo, pistas,
-      revelar y puntos desde su teléfono.
+      Cada equipo escanea <strong>su</strong> código: tocan dos números en el teléfono y
+      esas piezas cambian de lugar en la pantalla grande. ¡A ver quién coloca más piezas
+      correctas en 3 minutos!
     </p>
     <p v-if="error" class="qr-error" role="alert">{{ error }}</p>
 
     <div class="qr-grid">
-      <figure v-for="team in (['azul', 'admin', 'dorado'] as ControllerRole[])" :key="team" :class="team">
+      <figure v-for="team in (['azul', 'dorado'] as ControllerRole[])" :key="team" :class="team">
         <img v-if="qr[team]" :src="qr[team]" :alt="`Código QR para ${teamName(team)}`" />
         <figcaption>
           <strong>{{ teamName(team) }}</strong>
@@ -109,7 +107,7 @@ function teamName(id: ControllerRole): string {
 
 .qr-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 1rem;
 }
 
