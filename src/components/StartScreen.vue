@@ -34,10 +34,10 @@ const emit = defineEmits<{
     </p>
 
     <ol class="how">
-      <li>🎛️ El facilitador escanea su QR. Cada equipo escanea el suyo — o juega desde esta computadora (🖥️).</li>
-      <li>🏁 En 3 minutos, toquen dos números para intercambiar esas piezas en el rompecabezas grande. La pieza correcta se marca ✓ con el color de su equipo.</li>
-      <li>🏆 Gana la escena (<strong>100</strong> puntos) el equipo con más piezas correctas ✓.</li>
-      <li>🗣️ Al final respondan: ¿qué escena es? ¿Quiénes son los personajes? (<strong>50</strong>) ¿Cuál es el mensaje? (<strong>50</strong>)</li>
+      <li>📱 Escaneen su código QR y entren a su equipo. ¿Un equipo no tiene teléfono? ¡No hay problema! Puede jugar desde la computadora.</li>
+      <li>🧩 Miren bien la pantalla grande: toquen dos números y esas piezas cambian de lugar. Si aciertan, la pieza se marca ✓ con el color de su equipo.</li>
+      <li>⏱️ Tienen 3 minutos. El equipo que más piezas correctas coloque se lleva <strong>100 puntos</strong>.</li>
+      <li>🤔 Y al final, a pensar: ¿qué escena es? ¿Quiénes aparecen? ¿Qué nos enseña? Personajes <strong>50</strong> · Mensaje <strong>50</strong>.</li>
     </ol>
 
     <div class="teams">
