@@ -34,9 +34,10 @@ const emit = defineEmits<{
     </p>
 
     <ol class="how">
-      <li>🏁 Carrera: un solo rompecabezas grande en pantalla; cada equipo toca los números en su teléfono y gana quien más piezas correctas (✓) coloque en 3 minutos.</li>
-      <li>Al completarla, respondan: ¿qué escena es?, ¿quiénes son los personajes?, ¿cuál es el mensaje?</li>
-      <li>Escena <strong>100</strong> · Personajes <strong>50</strong> · Mensaje <strong>50</strong>. ¡Gana el equipo con más puntos!</li>
+      <li>🎛️ El facilitador escanea su QR. Cada equipo escanea el suyo — o juega desde esta computadora (🖥️).</li>
+      <li>🏁 En 3 minutos, toquen dos números para intercambiar esas piezas en el rompecabezas grande. La pieza correcta se marca ✓ con el color de su equipo.</li>
+      <li>🏆 Gana la escena (<strong>100</strong> puntos) el equipo con más piezas correctas ✓.</li>
+      <li>🗣️ Al final respondan: ¿qué escena es? ¿Quiénes son los personajes? (<strong>50</strong>) ¿Cuál es el mensaje? (<strong>50</strong>)</li>
     </ol>
 
     <div class="teams">
