@@ -217,4 +217,66 @@ const emit = defineEmits<{
     max-width: 1150px;
   }
 }
+
+/* TV de la iglesia: la tarjeta llena la pantalla, letra grande y todo
+   (incluido Empezar) visible sin scroll, también a 720p con zoom. */
+@media (min-width: 900px) and (orientation: landscape) {
+  .start {
+    max-width: min(1400px, 96vw);
+    margin: 0.4rem auto;
+    padding: 0.9rem 2.2rem 1.1rem;
+  }
+
+  .title {
+    font-size: clamp(2.6rem, 7vh, 4.6rem);
+  }
+
+  .subtitle {
+    margin: 0.15rem 0 0.7rem;
+    font-size: clamp(1.1rem, 2.8vh, 1.5rem);
+  }
+
+  .btn-phones {
+    font-size: clamp(1.15rem, 3vh, 1.5rem);
+    padding: 0.65rem 1.8rem;
+  }
+
+  .phones-hint,
+  .admin-on {
+    margin: 0.35rem 0 0.7rem;
+    font-size: clamp(1rem, 2.4vh, 1.25rem);
+  }
+
+  .how {
+    max-width: 980px;
+    margin-bottom: 0.85rem;
+    font-size: clamp(1.05rem, 2.7vh, 1.45rem);
+    line-height: 1.45;
+  }
+
+  .teams {
+    margin-bottom: 0.85rem;
+  }
+
+  .field {
+    font-size: 1.15rem;
+  }
+
+  .field input {
+    font-size: 1.35rem;
+    padding: 0.55rem 0.9rem;
+  }
+
+  .difficulty {
+    margin-bottom: 0.9rem;
+    padding: 0.6rem;
+    font-size: 1.1rem;
+  }
+
+  .btn-big {
+    font-size: clamp(1.25rem, 3.2vh, 1.6rem);
+    padding: 0.7rem 2.6rem;
+    min-height: 3.2rem;
+  }
+}
 </style>

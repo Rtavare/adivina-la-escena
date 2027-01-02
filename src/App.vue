@@ -50,8 +50,8 @@ const difficultyId = ref<DifficultyId>('normal')
 const cluesShown = ref(0)
 const peeking = ref(false)
 const muted = ref(false)
-// En una pantalla de 100" (1920×1080 o más) el modo grande arranca solo.
-const bigScreen = ref(window.innerWidth >= 1600)
+// En TV/proyector (horizontal, 1100px+) el modo grande arranca solo.
+const bigScreen = ref(window.innerWidth >= 1100 && window.innerWidth > window.innerHeight)
 const awards = ref<RoundAwards>(emptyAwards())
 
 const teams = ref<Team[]>([
